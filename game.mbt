@@ -16,6 +16,7 @@ pub(all) suberror Problem {
   DuplicateMember(Int32)
   WrongLength(Int32, Int32)
   NumericalFailure
+  InvalidQuantum
   Unbalanced
   MixedKinds
   MissingQuote(Int32)
