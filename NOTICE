@@ -1,0 +1,11 @@
+MoonCoalition 0.1.0 — 分发与来源
+
+本项目的 MoonBit 实现、文档、自编算例、Python 生成器及生成的测试向量按 MIT 分发，版权归 wrMamba。复制或分发实质部分请保留 LICENSE 中的版权及许可声明。建议一同保留本文件，便于识别各组成部分。
+
+CoopGame 0.2.2，https://cran.r-project.org/package=CoopGame ，CRAN 标明 GPL-2。只参考公开功能范围和合作博弈概念，未移植、链接或附带其代码、手册、数据及输出。若另行分发该 R 包或基于其代码的衍生作品，应按 GPL-2 保留声明和许可，并履行适用的对应源码提供义务。
+
+MoonCakes 近邻包只用于功能比较，见 docs/competition/duplicate-check.md。没有取用其源码片段、文档正文或测试样本。tools/oracle.py 使用 Python 标准库的 Fraction 和固定种子生成合成整数表，以有理数行列式求出对偶最优值，转换为 Double 预期值。Python 运行时（PSF License 及随附声明，https://docs.python.org/3/license.html ）未随包分发。
+
+构建使用工具链提供的 moonbitlang/core，https://github.com/moonbitlang/core 。核对本地工具链随附 LICENSE 为 Apache-2.0，NOTICE 另列 fdlibm 等组成部分。源码包不捆绑标准库或运行时。另行分发含这些组件的产物时，应核对具体版本，附相应许可、保留适用的署名和 NOTICE、标注修改并满足各组件条款。
+
+CI 通过引用运行 GitHub actions/checkout（MIT，https://github.com/actions/checkout ）与官方 MoonBit 安装脚本。没有再分发这些工具。分发 checkout 的副本须保留其版权和许可。上述工具的许可分别适用于对应材料。
