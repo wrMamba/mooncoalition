@@ -1,0 +1,5 @@
+import {
+  "wrMamba/mooncoalition" @mc,
+}
+
+pkgtype(kind: "executable")
