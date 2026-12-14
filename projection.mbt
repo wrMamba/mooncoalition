@@ -1,0 +1,91 @@
+///|
+/// Nearest point on the stable region under squared Euclidean distance.
+#derive(Debug)
+pub struct Projection {
+  allocation : Array[Double]
+  squared_distance : Double
+  active : Array[Int32]
+}
+
+///|
+/// For the affine space A x = b, solve (A A^T) lambda = A target - b.
+/// Dependent systems are covered by smaller active sets.
+fn project_face(
+  rows : Array[Array[Double]],
+  target : Array[Double],
+) -> Array[Double]? {
+  let width = target.length()
+  let gram = []
+  for row in rows {
+    let line = []
+    for other in rows {
+      let mut dot = 0.0
+      for i in 0..<width {
+        dot += row[i] * other[i]
+      }
+      line.push(dot)
+    }
+    let mut rhs = -row[width]
+    for i in 0..<width {
+      rhs += row[i] * target[i]
+    }
+    line.push(rhs)
+    gram.push(line)
+  }
+  guard solve(gram) is Some(weights) else { return None }
+  let result = target.copy()
+  for j, row in rows {
+    for i in 0..<width {
+      result[i] -= weights[j] * row[i]
+    }
+  }
+  Some(result)
+}
+
+///|
+/// Consider the interior and all face dimensions. Projecting onto vertices
+/// alone would miss a minimum lying in the relative interior of an edge.
+pub fn Game::nearest(
+  self : Game,
+  target : Array[Double],
+  epsilon~ : Double = 0.0,
+) -> Projection? raise Problem {
+  if self.size > 5 {
+    raise InvalidSize(self.size)
+  }
+  check_length(target.length(), self.size)
+  for i, x in target {
+    check_amount(x, i)
+  }
+  check_amount(epsilon, 0)
+  let mut best = 1.0e30
+  let mut answer = None
+  let budget = self.equation(self.grand, None)
+  for width in 0..<self.size {
+    combinations(self.grand - 1, width, fn(active) {
+      let rows = [budget]
+      for mask in active {
+        rows.push(self.equation(mask, Some(epsilon)))
+      }
+      guard project_face(rows, target) is Some(point) else { return }
+      let mut distance = 0.0
+      for i, x in point {
+        let diff = x - target[i]
+        distance += diff * diff
+      }
+      if distance >= best || !self.feasible(point, epsilon) {
+        return
+      }
+      best = distance
+      answer = Some({
+        allocation: point,
+        squared_distance: distance,
+        active: active.copy(),
+      })
+    })
+    if best == 0.0 {
+      break
+    }
+  }
+  answer
+}
