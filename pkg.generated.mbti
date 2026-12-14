@@ -1,0 +1,226 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "wrMamba/mooncoalition"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn claims(Double, Array[Double]) -> Claims raise Problem
+
+pub fn from_dividends(Kind, Int32, Array[Double]) -> Game raise Problem
+
+pub fn from_quotes(Kind, Int32, Array[Quote]) -> Game raise Problem
+
+pub fn game(Kind, Int32, Array[Double]) -> Game raise Problem
+
+pub fn network(Int32, Array[Link]) -> Network raise Problem
+
+pub fn peak_cost(Array[Double]) -> Game raise Problem
+
+pub fn shared_cost(Int32, Array[Resource]) -> Game raise Problem
+
+// Errors
+#derive(@debug.Debug)
+pub(all) suberror Problem {
+  InvalidSize(Int32)
+  InvalidAmount(Int32)
+  InvalidMask(Int32)
+  InvalidMember(Int32)
+  DuplicateMember(Int32)
+  WrongLength(Int32, Int32)
+  NumericalFailure
+  InvalidQuantum
+  Unbalanced
+  MixedKinds
+  MissingQuote(Int32)
+  DuplicateQuote(Int32)
+  NonzeroEmpty
+}
+
+// Types and methods
+#derive(@debug.Debug)
+pub struct Audit {
+  residual : Double
+  worst : Int32
+  maximum : Double
+  blockers : Array[Int32]
+  tight : Array[Int32]
+  stable : Bool
+}
+
+#derive(@debug.Debug)
+pub(all) struct Certificate {
+  groups : Array[Int32]
+  weights : Array[Double]
+}
+
+pub struct Claims {
+  estate : Double
+  // private fields
+}
+pub fn Claims::equal_awards(Self) -> Array[Double]
+pub fn Claims::equal_losses(Self) -> Array[Double]
+pub fn Claims::guarantees(Self) -> Game raise Problem
+
+pub struct Game {
+  kind : Kind
+  size : Int32
+  grand : Int32
+  // private fields
+}
+pub fn Game::amount(Self, Int32) -> Double raise Problem
+pub fn Game::audit(Self, Array[Double]) -> Audit raise Problem
+pub fn Game::best_partition(Self) -> Partition raise Problem
+pub fn Game::certificate(Self, LeastCore) -> Certificate raise Problem
+pub fn Game::combine(Self, Self) -> Self raise Problem
+pub fn Game::conditional(Self, Int32) -> (Array[Int32], Self) raise Problem
+pub fn Game::convexity_witness(Self) -> Square?
+pub fn Game::core_vertices(Self, epsilon? : Double) -> Array[Array[Double]] raise Problem
+pub fn Game::dividends(Self) -> Array[Double]
+pub fn Game::excesses(Self, Array[Double]) -> Array[Double] raise Problem
+pub fn Game::least_core(Self) -> LeastCore raise Problem
+pub fn Game::marginal_range(Self, Int32) -> Marginal raise Problem
+pub fn Game::mask(Self, Array[Int32]) -> Int32 raise Problem
+pub fn Game::members(Self, Int32) -> Array[Int32] raise Problem
+pub fn Game::minimal_blockers(Self, Array[Double]) -> Array[Int32] raise Problem
+pub fn Game::nearest(Self, Array[Double], epsilon? : Double) -> Projection? raise Problem
+pub fn Game::objections(Self, Array[Double]) -> Array[Objection] raise Problem
+pub fn Game::quotient(Self, Array[Int32]) -> Self raise Problem
+pub fn Game::region(Self, epsilon? : Double) -> Region? raise Problem
+pub fn Game::restrict(Self, Array[Int32]) -> Self raise Problem
+pub fn Game::robust(Self, Array[Self]) -> Self raise Problem
+pub fn Game::savings(Self) -> Self raise Problem
+pub fn Game::serial(Self, Array[Int32]) -> Array[Double] raise Problem
+pub fn Game::settle(Self, Array[Double], Double) -> Settlement raise Problem
+pub fn Game::shocks(Self, Self, Array[Double]) -> (Array[Shock], Audit) raise Problem
+pub fn Game::total(Self) -> Double
+pub fn Game::transfer(Self, Array[Double], Int32, Int32) -> Interval? raise Problem
+pub fn Game::verify(Self, Array[Double], Double, Certificate) -> Bool
+pub fn Game::weighted_split(Self, Array[Double]) -> Array[Double] raise Problem
+pub fn Game::with_share(Self, Int32, Double, epsilon? : Double) -> Array[Double]? raise Problem
+
+#derive(@debug.Debug)
+pub struct Interval {
+  low : Double
+  high : Double
+  lower_group : Int32
+  upper_group : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Kind {
+  Cost
+  Benefit
+}
+
+#derive(@debug.Debug)
+pub struct LeastCore {
+  epsilon : Double
+  allocation : Array[Double]
+  binding : Array[Int32]
+}
+
+#derive(@debug.Debug)
+pub(all) struct Link {
+  a : Int32
+  b : Int32
+  cost : Double
+}
+
+#derive(@debug.Debug)
+pub struct Marginal {
+  minimum : Double
+  maximum : Double
+  smallest_at : Int32
+  largest_at : Int32
+}
+
+pub struct Network {
+  size : Int32
+  // private fields
+}
+pub fn Network::connection_cost(Self) -> Game raise Problem
+pub fn Network::tree(Self, Int32) -> Tree? raise Problem
+
+#derive(@debug.Debug)
+pub struct Objection {
+  player : Int32
+  against : Int32
+  group : Int32
+  excess : Double
+}
+
+#derive(@debug.Debug)
+pub struct Partition {
+  groups : Array[Int32]
+  value : Double
+  improvement : Double
+}
+
+#derive(@debug.Debug)
+pub struct Projection {
+  allocation : Array[Double]
+  squared_distance : Double
+  active : Array[Int32]
+}
+
+pub(all) struct Quote {
+  group : Array[Int32]
+  value : Double
+}
+
+#derive(@debug.Debug)
+pub struct Range {
+  minimum : Double
+  maximum : Double
+  at_min : Array[Double]
+  at_max : Array[Double]
+}
+
+#derive(@debug.Debug)
+pub struct Region {
+  vertices : Array[Array[Double]]
+  ranges : Array[Range]
+  mean : Array[Double]
+}
+
+pub(all) struct Resource {
+  users : Int32
+  fee : Double
+}
+
+#derive(@debug.Debug)
+pub struct Settlement {
+  units : Array[Int32]
+  paid : Array[Double]
+  status : Audit
+  squared_distance : Double
+}
+
+#derive(@debug.Debug)
+pub struct Shock {
+  group : Int32
+  original : Double
+  revised : Double
+  before : Double
+  after : Double
+}
+
+#derive(@debug.Debug)
+pub struct Square {
+  base : Int32
+  first : Int32
+  second : Int32
+  gap : Double
+}
+
+#derive(@debug.Debug)
+pub struct Tree {
+  links : Array[Link]
+  price : Double
+}
+
+// Type aliases
+
+// Traits
