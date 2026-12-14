@@ -1,0 +1,46 @@
+name: MoonCoalition
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [wasm-gc, js, wasm, native]
+    env:
+      MOONBIT_INSTALL_VERSION: '0.10.22+124d61d05'
+      BACKEND: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Install and identify MoonBit
+        run: |
+          curl --fail --silent --show-error --location --retry 2 https://cli.moonbitlang.com/install/unix.sh -o "$RUNNER_TEMP/install.sh"
+          bash "$RUNNER_TEMP/install.sh"
+          export PATH="$HOME/.moon/bin:$PATH"
+          echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
+          moon version --all | tee "$RUNNER_TEMP/versions"
+          grep -F 'moon 0.1.20261119 (738607b' "$RUNNER_TEMP/versions"
+          grep -F 'moonrun 0.1.20261119 (738607b' "$RUNNER_TEMP/versions"
+          moonc -v | grep -F '0.10.22+124d61d05'
+      - name: Check public interfaces and rational reference vectors
+        if: matrix.target == 'wasm-gc'
+        run: |
+          moon fmt --check
+          python3 tools/oracle.py
+          moon info
+          moon fmt
+          git diff --exit-code
+      - run: moon check --target "$BACKEND" --deny-warn
+      - run: moon build --target "$BACKEND" --deny-warn
+      - run: moon test --target "$BACKEND" --deny-warn
+      - name: Test downstream workflows
+        run: |
+          for app in procurement platform partners; do
+            moon run "examples/$app" --target "$BACKEND" --deny-warn
+          done
