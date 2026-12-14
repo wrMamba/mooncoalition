@@ -1,0 +1,48 @@
+///|
+/// The least possible maximum proper-coalition excess over all budget splits.
+/// A negative optimum measures strict stability margin.
+#derive(Debug)
+pub struct LeastCore {
+  epsilon : Double
+  allocation : Array[Double]
+  binding : Array[Int32]
+}
+
+///|
+/// Use a free epsilon coordinate and one budget equation. Individual
+/// rationality is relaxed along with all other proper-coalition constraints.
+pub fn Game::least_core(self : Game) -> LeastCore raise Problem {
+  if self.size > 5 {
+    raise InvalidSize(self.size)
+  }
+  let mut best = 1.0e30
+  let mut answer = []
+  combinations(self.grand - 1, self.size, fn(active) {
+    let budget = self.equation(self.grand, None)
+    budget.insert(self.size, 0.0)
+    let rows = [budget]
+    for mask in active {
+      let row = self.equation(mask, None)
+      row.insert(self.size, self.direction())
+      rows.push(row)
+    }
+    guard solve(rows) is Some(point) else { return }
+    guard point.pop() is Some(e) else { return }
+    if e >= best || !self.feasible(point, e) {
+      return
+    }
+    best = e
+    answer = point
+  })
+  if answer.is_empty() {
+    raise NumericalFailure
+  }
+  let gaps = self.excesses(answer)
+  let binding = []
+  for mask in 1..<self.grand {
+    if (gaps[mask] - best).abs() <= 0.0000001 {
+      binding.push(mask)
+    }
+  }
+  { epsilon: best, allocation: answer, binding, }
+}
