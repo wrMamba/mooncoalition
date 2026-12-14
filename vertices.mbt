@@ -8,7 +8,7 @@ pub fn Game::core_vertices(
   if self.size > 5 {
     raise InvalidSize(self.size)
   }
-  check_amount(epsilon, 0)
+  check_relaxation(epsilon)
   let vertices = []
   combinations(self.grand - 1, self.size - 1, fn(active) {
     let rows = [self.equation(self.grand, None)]

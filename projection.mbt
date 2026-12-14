@@ -57,7 +57,7 @@ pub fn Game::nearest(
   for i, x in target {
     check_amount(x, i)
   }
-  check_amount(epsilon, 0)
+  check_relaxation(epsilon)
   let mut best = 1.0e30
   let mut answer = None
   let budget = self.equation(self.grand, None)

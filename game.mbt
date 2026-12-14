@@ -113,3 +113,11 @@ pub fn Game::mask(self : Game, members : Array[Int32]) -> Int32 raise Problem {
   }
   result
 }
+
+///|
+/// A relaxation can exceed a single input quote when signed amounts are used.
+fn check_relaxation(epsilon : Double) -> Unit raise Problem {
+  if !(epsilon >= -3000000.0 && epsilon <= 3000000.0) {
+    raise InvalidAmount(0)
+  }
+}
