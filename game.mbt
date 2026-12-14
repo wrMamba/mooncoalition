@@ -1,0 +1,109 @@
+///|
+/// Inputs and outputs use the same units. Only the direction of preferences changes.
+#derive(Eq, Debug)
+pub(all) enum Kind {
+  Cost
+  Benefit
+}
+
+///|
+#derive(Debug)
+pub(all) suberror Problem {
+  InvalidSize(Int32)
+  InvalidAmount(Int32)
+  InvalidMask(Int32)
+  InvalidMember(Int32)
+  DuplicateMember(Int32)
+  WrongLength(Int32, Int32)
+  NonzeroEmpty
+}
+
+///|
+/// An immutable snapshot indexed by the binary member mask.
+pub struct Game {
+  kind : Kind
+  size : Int32
+  grand : Int32
+  priv values : Array[Double]
+}
+
+///|
+fn capacity(size : Int32) -> Int32 raise Problem {
+  if size < 2 || size > 16 {
+    raise InvalidSize(size)
+  }
+  1 << size
+}
+
+///|
+fn check_length(actual : Int32, expected : Int32) -> Unit raise Problem {
+  if actual != expected {
+    raise WrongLength(actual, expected)
+  }
+}
+
+///|
+fn check_amount(x : Double, index : Int32) -> Unit raise Problem {
+  if !(x >= -1000000.0 && x <= 1000000.0) {
+    raise InvalidAmount(index)
+  }
+}
+
+///|
+/// Require every coalition, including a zero value for the empty set.
+pub fn game(
+  kind : Kind,
+  size : Int32,
+  values : Array[Double],
+) -> Game raise Problem {
+  let count = capacity(size)
+  check_length(values.length(), count)
+  if values[0] != 0.0 {
+    raise NonzeroEmpty
+  }
+  for i, x in values {
+    check_amount(x, i)
+  }
+  { kind, size, grand: count - 1, values: values.copy(), }
+}
+
+///|
+pub fn Game::amount(self : Game, mask : Int32) -> Double raise Problem {
+  if mask < 0 || mask > self.grand {
+    raise InvalidMask(mask)
+  }
+  self.values[mask]
+}
+
+///|
+pub fn Game::total(self : Game) -> Double {
+  self.values[self.grand]
+}
+
+///|
+pub fn Game::members(self : Game, mask : Int32) -> Array[Int32] raise Problem {
+  ignore(self.amount(mask))
+  let result = []
+  for i in 0..<self.size {
+    if (mask & (1 << i)) != 0 {
+      result.push(i)
+    }
+  }
+  result
+}
+
+///|
+pub fn Game::mask(self : Game, members : Array[Int32]) -> Int32 raise Problem {
+  let mut result = 0
+  for i in members {
+    if i < 0 || i >= self.size {
+      raise InvalidMember(i)
+    }
+    let bit = 1 << i
+    if (result & bit) != 0 {
+      raise DuplicateMember(i)
+    }
+    result = result | bit
+  }
+  result
+}
