@@ -30,3 +30,5 @@
 |[moonbitJobShop](https://mooncakes.io/docs/ljs448/moonbitJobShop) 0.2.0，8/24，49|`src/dispatch_lookahead.mbt`、`src/schedule_test.mbt` 已有工序排序、机器容量、换型、重排和搜索。优先复用原包。|
 
 本次范围内未识别出稳定分摊全流程的成熟直接替代。仅支持有限完全信息的可转移效用模型，约束枚举限定小规模，不交付通用优化器、选举计票或撮合系统。
+
+发布前用 `mooncoalition`、`least_core`、`core_vertices`、`minimal_blockers`、`balanced coalition`、`coopgame` 复查 MoonCakes 首批，分别返回 0、55、5、2、9、0 个模块。核对同一注册表及 GitHub MoonBit 仓库的项目名、稳定集顶点和最小核心词组，未见改变选择的新证据。
