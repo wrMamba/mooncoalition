@@ -1,17 +1,37 @@
 ///|
-/// Pure interactions indexed by coalition. Invert the subset-sum transform
-/// in place, subtracting one dimension at a time.
-pub fn Game::dividends(self : Game) -> Array[Double] {
-  let delta = self.values.copy()
-  for i in 0..<self.size {
+/// Transform exact decimal ticks when all stages are representable. A
+/// high-order dividend can be much larger than any of the input prices.
+fn transform(
+  input : Array[Double],
+  size : Int32,
+  sign : Double,
+  scale : Double,
+) -> Array[Double] {
+  let data = input.map(x => ticks(x, scale))
+  for i in 0..<size {
     let bit = 1 << i
-    for mask in 1..<=self.grand {
+    for mask in 1..<data.length() {
       if (mask & bit) != 0 {
-        delta[mask] -= delta[mask ^ bit]
+        data[mask] += sign * data[mask ^ bit]
+        if scale > 0.0 && data[mask].abs() > TICK_LIMIT {
+          return transform(input, size, sign, 0.0)
+        }
       }
     }
   }
-  delta
+  if scale > 1.0 {
+    for i in 0..<data.length() {
+      data[i] /= scale
+    }
+  }
+  data
+}
+
+///|
+/// Pure interactions indexed by coalition. Invert the subset-sum transform
+/// by subtracting one dimension at a time.
+pub fn Game::dividends(self : Game) -> Array[Double] {
+  transform(self.values, self.size, -1.0, decimal_grid(self.values))
 }
 
 ///|
@@ -23,15 +43,7 @@ pub fn from_dividends(
 ) -> Game raise Problem {
   let width = capacity(size)
   check_length(delta.length(), width)
-  let values = delta.copy()
-  for i in 0..<size {
-    let bit = 1 << i
-    for mask in 1..<width {
-      if (mask & bit) != 0 {
-        values[mask] += values[mask ^ bit]
-      }
-    }
-  }
+  let values = transform(delta, size, 1.0, decimal_grid(delta))
   game(kind, size, values)
 }
 

@@ -41,7 +41,7 @@ pub fn Game::combine(self : Game, other : Game) -> Game raise Problem {
   }
   let all = self.values.copy()
   for i in 1..<=self.grand {
-    all[i] += other.values[i]
+    all[i] = amount_add(all[i], other.values[i])
   }
   game(self.kind, self.size, all)
 }
@@ -53,9 +53,9 @@ pub fn Game::savings(self : Game) -> Game raise Problem {
     raise MixedKinds
   }
   let alone = Array::makei(self.size, i => self.values[1 << i])
-  let values = subset_sums(alone)
+  let values = subset_sums(alone, money=true)
   for i in 1..<=self.grand {
-    values[i] -= self.values[i]
+    values[i] = amount_add(values[i], -self.values[i])
   }
   game(Benefit, self.size, values)
 }

@@ -19,29 +19,28 @@ fn Game::direction(self : Game) -> Double {
 }
 
 ///|
-fn subset_sums(xs : Array[Double]) -> Array[Double] {
-  let out = [0.0]
+fn subset_sums(xs : Array[Double], money~ : Bool = false) -> Array[Double] {
+  let out = [Sum::zero()]
   for x in xs {
     let width = out.length()
     for k in 0..<width {
-      out.push(out[k] + x)
+      out.push(if money { out[k].credit(x) } else { out[k].add(x) })
     }
   }
-  out
+  out.map(x => x.value())
 }
 
 ///|
-fn Game::checked_sums(
+fn Game::check_allocation(
   self : Game,
   allocation : Array[Double],
-) -> Array[Double] raise Problem {
+) -> Unit raise Problem {
   check_length(allocation.length(), self.size)
   for i, x in allocation {
     if !(x >= -100000000.0 && x <= 100000000.0) {
       raise InvalidAmount(i)
     }
   }
-  subset_sums(allocation)
 }
 
 ///|
@@ -50,10 +49,11 @@ pub fn Game::excesses(
   self : Game,
   allocation : Array[Double],
 ) -> Array[Double] raise Problem {
-  let sums = self.checked_sums(allocation)
+  self.check_allocation(allocation)
+  let sums = subset_sums(allocation, money=true)
   let sign = self.direction()
   for i in 0..<sums.length() {
-    sums[i] = sign * (self.values[i] - sums[i])
+    sums[i] = sign * amount_add(self.values[i], -sums[i])
   }
   sums
 }

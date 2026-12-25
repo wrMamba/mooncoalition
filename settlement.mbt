@@ -35,13 +35,13 @@ pub fn Game::settle(
     raise InvalidQuantum
   }
   check_length(target.length(), self.size)
-  let mut sum = 0.0
+  let mut sum = Sum::zero()
   let mut floors = 0.0
   let mut open = 0
   let base = []
   for i, x in target {
     check_amount(x, i)
-    sum += x
+    sum = sum.credit(x)
     let ratio = x / quantum
     let nearest = (ratio + 0.5).floor()
     let exact = if roundoff_equal(ratio, nearest) { nearest } else { ratio }
@@ -52,7 +52,7 @@ pub fn Game::settle(
       open = open | (1 << i)
     }
   }
-  if (sum - self.total()).abs() > 0.0000001 {
+  if (sum.value() - self.total()).abs() > 0.0000001 {
     raise Unbalanced
   }
   let units = (self.total() / quantum + 0.5).floor()
@@ -63,6 +63,9 @@ pub fn Game::settle(
   if required < 0 || required > population(open) {
     raise NumericalFailure
   }
+  // Construct whole decimal units without a second rounding at payment.
+  let scale = decimal_grid([quantum])
+  let step = ticks(quantum, scale)
   let mut minimum = 1.0e30
   let mut change = 1.0e30
   let mut best = None
@@ -77,7 +80,12 @@ pub fn Game::settle(
       if (mask & (1 << i)) != 0 {
         counts[i] += 1
       }
-      let amount = counts[i].to_double() * quantum
+      let paid_ticks = counts[i].to_double() * step
+      let amount = if paid_ticks.abs() <= TICK_LIMIT {
+        paid_ticks / scale.max(1.0)
+      } else {
+        counts[i].to_double() * quantum
+      }
       paid.push(amount)
       let delta = amount - target[i]
       distance += delta * delta

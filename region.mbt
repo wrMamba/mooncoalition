@@ -82,5 +82,6 @@ pub fn Game::with_share(
   let split = Array::makei(self.size, i => {
     range.at_min[i] + t * (range.at_max[i] - range.at_min[i])
   })
+  split[player] = amount
   Some(split)
 }

@@ -15,8 +15,8 @@ pub fn shared_cost(
   resources : Array[Resource],
 ) -> Game raise Problem {
   let count = capacity(size)
-  let fees = Array::make(count, 0.0)
-  let mut total = 0.0
+  let fees = Array::make(count, Sum::zero())
+  let mut total = Sum::zero()
   for i, r in resources {
     if r.users <= 0 || r.users >= count {
       raise InvalidMask(r.users)
@@ -24,11 +24,12 @@ pub fn shared_cost(
     if !(r.fee >= 0.0) {
       raise InvalidAmount(i)
     }
-    total += r.fee
-    check_amount(total, i)
-    fees[r.users] += r.fee
+    check_amount(r.fee, i)
+    total = total.credit(r.fee)
+    check_amount(total.value(), i)
+    fees[r.users] = fees[r.users].credit(r.fee)
   }
-  let values = Array::make(count, 0.0)
+  let values = Array::make(count, Sum::zero())
   for i in 0..<size {
     let bit = 1 << i
     for low in 0..<count {
@@ -37,13 +38,13 @@ pub fn shared_cost(
       }
       let high = low | bit
       let matched = values[low]
-      values[low] = matched + values[high]
-      values[high] = matched + fees[high]
-      fees[low] += fees[high]
+      values[low] = matched.merge(values[high])
+      values[high] = matched.merge(fees[high])
+      fees[low] = fees[low].merge(fees[high])
       fees[high] = fees[low]
     }
   }
-  game(Cost, size, values)
+  game(Cost, size, values.map(x => x.value()))
 }
 
 ///|

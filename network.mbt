@@ -58,7 +58,7 @@ pub fn Network::tree(self : Network, group : Int32) -> Tree? raise Problem {
   let mut remaining = group
   let costs = self.matrix[self.size].copy()
   let parent = Array::make(self.size, self.size)
-  let mut price = 0.0
+  let mut price = Sum::zero()
   let links = []
   while remaining != 0 {
     let mut nearest = -1
@@ -73,7 +73,7 @@ pub fn Network::tree(self : Network, group : Int32) -> Tree? raise Problem {
     if nearest < 0 {
       return None
     }
-    price += costs[nearest]
+    price = price.credit(costs[nearest])
     links.push({ a: parent[nearest], b: nearest, cost: costs[nearest], })
     remaining = remaining ^ (1 << nearest)
     for i in 0..<self.size {
@@ -84,7 +84,7 @@ pub fn Network::tree(self : Network, group : Int32) -> Tree? raise Problem {
       }
     }
   }
-  Some({ links, price, })
+  Some({ links, price: price.value(), })
 }
 
 ///|

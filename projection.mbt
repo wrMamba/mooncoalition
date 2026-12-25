@@ -13,6 +13,7 @@ pub struct Projection {
 fn project_face(
   rows : Array[Array[Double]],
   target : Array[Double],
+  direction : Double,
 ) -> Array[Double]? {
   let width = target.length()
   let gram = []
@@ -35,6 +36,12 @@ fn project_face(
   guard solve(gram) is Some(weights) else { return None }
   let result = target.copy()
   for j, row in rows {
+    // The budget multiplier is free. On every proper constraint the
+    // outward normal must have a nonnegative multiplier (KKT). Comparing
+    // squared distances alone loses tiny differences at large offsets.
+    if j > 0 && direction * weights[j] > 0.0 {
+      return None
+    }
     for i in 0..<width {
       result[i] -= weights[j] * row[i]
     }
@@ -58,32 +65,37 @@ pub fn Game::nearest(
     check_amount(x, i)
   }
   check_relaxation(epsilon)
-  let mut best = 1.0e30
+  let input_error = geometry_tolerance(target, epsilon)
   let mut answer = None
   let budget = self.equation(self.grand, None)
   for width in 0..<self.size {
     combinations(self.grand - 1, width, fn(active) {
+      if answer is Some(_) {
+        return
+      }
       let rows = [budget]
       for mask in active {
         rows.push(self.equation(mask, Some(epsilon)))
       }
-      guard project_face(rows, target) is Some(point) else { return }
+      guard project_face(rows, target, self.direction()) is Some(point) else {
+        return
+      }
       let mut distance = 0.0
       for i, x in point {
         let diff = x - target[i]
         distance += diff * diff
       }
-      if distance >= best || !self.feasible(point, epsilon) {
+      let tolerance = input_error.max(geometry_tolerance(point, epsilon))
+      if !self.feasible(point, epsilon, tolerance~) {
         return
       }
-      best = distance
       answer = Some({
         allocation: point,
         squared_distance: distance,
         active: active.copy(),
       })
     })
-    if best == 0.0 {
+    if answer is Some(_) {
       break
     }
   }

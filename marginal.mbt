@@ -25,7 +25,7 @@ pub fn Game::marginal_range(
     if (mask & bit) != 0 {
       continue
     }
-    let delta = self.values[mask | bit] - self.values[mask]
+    let delta = amount_add(self.values[mask | bit], -self.values[mask])
     if delta < minimum {
       minimum = delta
       smallest_at = mask
@@ -91,7 +91,7 @@ pub fn Game::serial(
   let mut current = 0
   for player in order {
     let next = current | (1 << player)
-    result[player] = self.values[next] - self.values[current]
+    result[player] = amount_add(self.values[next], -self.values[current])
     current = next
   }
   result

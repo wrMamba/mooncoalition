@@ -34,7 +34,9 @@ pub fn Game::conditional(
       expand.push(expand[k] | (1 << i))
     }
   }
-  let new_values = Array::makei(count, k => self.values[expand[k]] - base)
+  let new_values = Array::makei(count, k => {
+    amount_add(self.values[expand[k]], -base)
+  })
   (order, game(self.kind, order.length(), new_values))
 }
 

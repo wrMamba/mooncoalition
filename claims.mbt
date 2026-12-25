@@ -11,14 +11,15 @@ pub struct Claims {
 pub fn claims(estate : Double, face : Array[Double]) -> Claims raise Problem {
   ignore(capacity(face.length()))
   check_amount(estate, 0)
-  let mut total = 0.0
+  let mut sum = Sum::zero()
   for i, x in face {
     check_amount(x, i)
     if x < 0.0 {
       raise InvalidAmount(i)
     }
-    total += x
+    sum = sum.credit(x)
   }
+  let total = sum.value()
   if estate < 0.0 || (estate > total && !roundoff_equal(estate, total)) {
     raise Unbalanced
   }
@@ -27,10 +28,10 @@ pub fn claims(estate : Double, face : Array[Double]) -> Claims raise Problem {
 
 ///|
 pub fn Claims::guarantees(self : Claims) -> Game raise Problem {
-  let promises = subset_sums(self.face)
+  let promises = subset_sums(self.face, money=true)
   let all = promises.length() - 1
   let values = Array::makei(all + 1, mask => {
-    (self.estate - promises[all ^ mask]).max(0.0)
+    amount_add(self.estate, -promises[all ^ mask]).max(0.0)
   })
   values[0] = 0.0
   game(Benefit, self.face.length(), values)
@@ -43,14 +44,14 @@ fn fill_caps(caps : Array[Double], pool : Double) -> Array[Double] {
   let result = Array::make(caps.length(), 0.0)
   let pending = Array::make(caps.length(), true)
   let mut count = caps.length()
-  let mut rest = pool
+  let mut rest = Sum::zero().credit(pool)
   while count > 0 {
-    let level = rest / count.to_double()
+    let level = rest.value().max(0.0) / count.to_double()
     let mut changed = false
     for i, x in caps {
       if pending[i] && x <= level {
         pending[i] = false
-        rest = (rest - x).max(0.0)
+        rest = rest.credit(-x)
         count -= 1
         result[i] = x
         changed = true
@@ -75,6 +76,6 @@ pub fn Claims::equal_awards(self : Claims) -> Array[Double] {
 
 ///|
 pub fn Claims::equal_losses(self : Claims) -> Array[Double] {
-  let lost = fill_caps(self.face, (self.total - self.estate).max(0.0))
-  Array::makei(self.face.length(), i => self.face[i] - lost[i])
+  let lost = fill_caps(self.face, amount_add(self.total, -self.estate).max(0.0))
+  Array::makei(self.face.length(), i => amount_add(self.face[i], -lost[i]))
 }
