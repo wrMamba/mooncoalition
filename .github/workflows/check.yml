@@ -17,7 +17,9 @@ jobs:
       MOONBIT_INSTALL_VERSION: '1.0.0-rc3+59b6157b9'
       BACKEND: ${{ matrix.target }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Install and identify MoonBit
         run: |
           curl --fail --silent --show-error --location --retry 2 https://cli.moonbitlang.com/install/unix.sh -o "$RUNNER_TEMP/install.sh"
