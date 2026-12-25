@@ -42,7 +42,9 @@ pub fn Game::settle(
   for i, x in target {
     check_amount(x, i)
     sum += x
-    let exact = x / quantum
+    let ratio = x / quantum
+    let nearest = (ratio + 0.5).floor()
+    let exact = if roundoff_equal(ratio, nearest) { nearest } else { ratio }
     let lower = exact.floor()
     base.push(lower.to_int())
     floors += lower

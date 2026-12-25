@@ -8,7 +8,7 @@ pub fn Game::robust(self : Game, scenarios : Array[Game]) -> Game raise Problem 
     if scenario.kind != self.kind {
       raise MixedKinds
     }
-    if scenario.total() != self.total() {
+    if !roundoff_equal(scenario.total(), self.total()) {
       raise Unbalanced
     }
     for mask in 1..<self.grand {

@@ -25,8 +25,9 @@ pub fn Game::best_partition(self : Game) -> Partition raise Problem {
       let head = mask ^ remainder
       let trial = self.values[head] + score[remainder]
       let count = 1 + parts[remainder]
-      if sign * (trial - score[mask]) > 0.0 ||
-        (trial == score[mask] && count < parts[mask]) {
+      let tied = roundoff_equal(trial, score[mask])
+      if (!tied && sign * (trial - score[mask]) > 0.0) ||
+        (tied && count < parts[mask]) {
         score[mask] = trial
         parts[mask] = count
         first[mask] = head

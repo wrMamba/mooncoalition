@@ -19,7 +19,7 @@ pub fn claims(estate : Double, face : Array[Double]) -> Claims raise Problem {
     }
     total += x
   }
-  if estate < 0.0 || estate > total {
+  if estate < 0.0 || (estate > total && !roundoff_equal(estate, total)) {
     raise Unbalanced
   }
   { estate, face: face.copy(), total, }
@@ -32,6 +32,7 @@ pub fn Claims::guarantees(self : Claims) -> Game raise Problem {
   let values = Array::makei(all + 1, mask => {
     (self.estate - promises[all ^ mask]).max(0.0)
   })
+  values[0] = 0.0
   game(Benefit, self.face.length(), values)
 }
 
@@ -74,6 +75,6 @@ pub fn Claims::equal_awards(self : Claims) -> Array[Double] {
 
 ///|
 pub fn Claims::equal_losses(self : Claims) -> Array[Double] {
-  let lost = fill_caps(self.face, self.total - self.estate)
+  let lost = fill_caps(self.face, (self.total - self.estate).max(0.0))
   Array::makei(self.face.length(), i => self.face[i] - lost[i])
 }

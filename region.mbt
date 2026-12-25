@@ -69,11 +69,14 @@ pub fn Game::with_share(
   }
   guard self.region(epsilon~) is Some(set) else { return None }
   let range = set.ranges[player]
+  if roundoff_equal(amount, range.minimum) {
+    return Some(range.at_min)
+  }
+  if roundoff_equal(amount, range.maximum) {
+    return Some(range.at_max)
+  }
   if amount < range.minimum || amount > range.maximum {
     return None
-  }
-  if range.minimum == range.maximum {
-    return Some(range.at_min)
   }
   let t = (amount - range.minimum) / (range.maximum - range.minimum)
   let split = Array::makei(self.size, i => {

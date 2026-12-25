@@ -49,6 +49,13 @@ fn check_length(actual : Int32, expected : Int32) -> Unit raise Problem {
 }
 
 ///|
+/// A few binary64 rounding units, not the absolute stability tolerance.
+/// Keep the comparison relative so it never swallows a tiny nonzero fee.
+fn roundoff_equal(a : Double, b : Double) -> Bool {
+  (a - b).abs() <= 8.0e-16 * a.abs().max(b.abs())
+}
+
+///|
 fn check_amount(x : Double, index : Int32) -> Unit raise Problem {
   if !(x >= -1000000.0 && x <= 1000000.0) {
     raise InvalidAmount(index)

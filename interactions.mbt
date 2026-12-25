@@ -48,19 +48,26 @@ pub fn Game::weighted_split(
       raise InvalidAmount(i)
     }
   }
-  let delta = self.dividends()
+  // Remove a member in proportion to its weight. An interaction contributes
+  // to the first of its participants removed, hence with the same weighted
+  // shares as direct dividend splitting. Marginals stay bounded even when
+  // the individual dividends are enormous and cancel almost completely.
+  let reach = Array::make(self.grand + 1, 0.0)
+  reach[self.grand] = 1.0
   let sums = subset_sums(weights)
   let result = Array::make(self.size, 0.0)
   let compensation = Array::make(self.size, 0.0)
-  for mask in 1..<=self.grand {
-    if delta[mask] == 0.0 {
-      continue
-    }
+  for offset in 0..<self.grand {
+    let mask = self.grand - offset
+    let rate = reach[mask] / sums[mask]
     for i in 0..<self.size {
       if (mask & (1 << i)) == 0 {
         continue
       }
-      let contribution = delta[mask] * (weights[i] / sums[mask])
+      let rest = mask ^ (1 << i)
+      reach[rest] += rate * weights[i]
+      let marginal = self.values[mask] - self.values[rest]
+      let contribution = rate * marginal * weights[i]
       let y = contribution - compensation[i]
       let next = result[i] + y
       compensation[i] = next - result[i] - y

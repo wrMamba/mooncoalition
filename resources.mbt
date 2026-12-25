@@ -6,8 +6,10 @@ pub(all) struct Resource {
 }
 
 ///|
-/// Aggregate by user set before a fast subset transform. A coalition avoids
-/// exactly those resources whose users all belong to its complement.
+/// Process one membership bit at a time. Each pair shares the same total
+/// fees. Without the bit, keep only prior hits from both halves. With it,
+/// every resource in the upper half is hit, including previous matches.
+/// No subtraction of a potentially huge unrelated fee is needed.
 pub fn shared_cost(
   size : Int32,
   resources : Array[Resource],
@@ -26,17 +28,20 @@ pub fn shared_cost(
     check_amount(total, i)
     fees[r.users] += r.fee
   }
+  let values = Array::make(count, 0.0)
   for i in 0..<size {
     let bit = 1 << i
-    for mask in 0..<count {
-      if (mask & bit) != 0 {
-        fees[mask] += fees[mask ^ bit]
+    for low in 0..<count {
+      if (low & bit) != 0 {
+        continue
       }
+      let high = low | bit
+      let matched = values[low]
+      values[low] = matched + values[high]
+      values[high] = matched + fees[high]
+      fees[low] += fees[high]
+      fees[high] = fees[low]
     }
-  }
-  let values = [0.0]
-  for mask in 1..<count {
-    values.push((total - fees[(count - 1) ^ mask]).max(0.0))
   }
   game(Cost, size, values)
 }

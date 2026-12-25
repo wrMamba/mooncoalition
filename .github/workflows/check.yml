@@ -14,7 +14,7 @@ jobs:
       matrix:
         target: [wasm-gc, js, wasm, native]
     env:
-      MOONBIT_INSTALL_VERSION: '0.10.22+124d61d05'
+      MOONBIT_INSTALL_VERSION: '1.0.0-rc3+59b6157b9'
       BACKEND: ${{ matrix.target }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -24,10 +24,12 @@ jobs:
           bash "$RUNNER_TEMP/install.sh"
           export PATH="$HOME/.moon/bin:$PATH"
           echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
+          command -v moon moonc moonrun moonfmt mooninfo
+          grep -F 'version = "1.0.0-rc3+59b6157b9"' "$HOME/.moon/lib/core/moon.mod"
           moon version --all | tee "$RUNNER_TEMP/versions"
-          grep -F 'moon 0.1.20261119 (738607b' "$RUNNER_TEMP/versions"
-          grep -F 'moonrun 0.1.20261119 (738607b' "$RUNNER_TEMP/versions"
-          moonc -v | grep -F '0.10.22+124d61d05'
+          grep -F 'moon 0.1.20261218 (6ec65ea' "$RUNNER_TEMP/versions"
+          grep -F 'moonrun 0.1.20261218 (6ec65ea' "$RUNNER_TEMP/versions"
+          moonc -v | grep -F '1.0.0-rc3+59b6157b9'
       - name: Check public interfaces and rational reference vectors
         if: matrix.target == 'wasm-gc'
         run: |

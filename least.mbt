@@ -28,10 +28,24 @@ pub fn Game::least_core(self : Game) -> LeastCore raise Problem {
     }
     guard solve(rows) is Some(point) else { return }
     guard point.pop() is Some(e) else { return }
-    if e >= best || !self.feasible(point, e) {
+    if e >= best {
       return
     }
-    best = e
+    // Score the allocation itself. The audit tolerance must not lower
+    // the objective of a basis that violates a different constraint.
+    let sums = subset_sums(point)
+    if (sums[self.grand] - self.total()).abs() > 0.0000001 {
+      return
+    }
+    let mut worst = -1.0e30
+    for mask in 1..<self.grand {
+      let excess = self.direction() * (self.values[mask] - sums[mask])
+      worst = worst.max(excess)
+      if worst >= best {
+        return
+      }
+    }
+    best = worst
     answer = point
   })
   if answer.is_empty() {

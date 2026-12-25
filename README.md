@@ -6,9 +6,9 @@
 
 ## 安装和运行
 
-版本 `wrMamba/mooncoalition@0.1.0`，验证工具链为 `moonc 0.10.22+124d61d05`、`moon` 与 `moonrun 0.1.20261119`。目标为 wasm-gc、wasm、js 和 native。JS 需要 Node.js，Native 需要对应的 C 工具链，Windows 上此版运行时要求 MSVC。
+版本 `wrMamba/mooncoalition@0.1.1`，验证工具链为 `moonc 1.0.0-rc3+59b6157b9`、`moon` 与 `moonrun 0.1.20261218`。目标为 wasm-gc、wasm、js 和 native。JS 需要 Node.js，Native 需要对应的 C 工具链，Windows 上此版运行时要求 MSVC。
 
-在已有 MoonBit 模块中运行 `moon add wrMamba/mooncoalition@0.1.0`。在可执行包的 `moon.pkg` 中声明依赖。
+在已有 MoonBit 模块中运行 `moon add wrMamba/mooncoalition@0.1.1`。在可执行包的 `moon.pkg` 中声明依赖。
 
 ```moonbit
 import {
@@ -56,7 +56,8 @@ moon run examples/partners     # 最小松弛量 1，三个约束取等，证据
 - 完整表支持 2–16 人。审核使用子集和，时间与空间均为 O(2^n)。分组采购限 13 人，时间 O(3^n)。网络不允许未参与者充当中继。缺单人连接时不能生成全表。
 - 稳定区域、投影、最小核心和证据构造限 5 人。枚举活跃约束组合并通过主元消去求交。投影还检查各维的面。区间端点分别可达，不能随意组合。`region.mean` 是不同顶点的算术平均。
 - 报价绝对值至多 10^6，审核份额至多 10^8，显式松弛量至多 3×10^6，`nearest` 和 `settle` 输入份额至多 10^6。派生新表仍须满足报价上限。核查采用 Double 和 10^-7 绝对容差，近退化的极小差异可能合并。请先换算到合适单位。
-- `settle` 限 10 人，在每项上下相邻的计费单位间选择，优先减少最大正差额，再减小平方偏差。计费单位为 0.001 至 10^6，总额必须整除。取整未必保持稳定，请检查 `status`。
+- `settle` 限 10 人，在每项上下相邻的计费单位间选择，优先减少最大正差额，再减小平方偏差。计费单位为 0.001 至 10^6，总额必须整除。已对齐的份额不参与重新取整。除法结果在整数附近的二进制舍入误差按整数处理，不使用审核的绝对容差来抹去真实的零头。取整未必保持稳定，请检查 `status`。
+- `weighted_split` 按正权重逐步移除成员，累计移除前后的边际量。每个交互项由其成员中最先被移除的人取得，概率与该成员的权重成正比。这样无需对可能远大于报价的交互项直接求和。分配后仍需单独核查稳定性。
 - 错误通过 `Problem` 返回，如 `MissingQuote`、`InvalidSize`、`Unbalanced` 和 `NumericalFailure`。缺可行解的区间或投影返回 `None`。库不读写文件，不补缺失报价，不执行支付，不求一般线性规划或核仁。请在外部限制用户提交的数组长度与批量请求数。
 
 ## 复现验证

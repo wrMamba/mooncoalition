@@ -47,8 +47,10 @@ pub fn Game::transfer(
     }
   }
   if low > high {
-    None
-  } else {
-    Some({ low, high, lower_group, upper_group, })
+    if !roundoff_equal(low, high) {
+      return None
+    }
+    high = low
   }
+  Some({ low, high, lower_group, upper_group, })
 }
