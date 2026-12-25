@@ -105,3 +105,10 @@ fn ticks(x : Double, scale : Double) -> Double {
     (x * scale + 0.5).floor()
   }
 }
+
+///|
+/// A small difference can lose digits of its larger operands. Bound this
+/// locally, never by an absolute floor or the full audit allowance.
+fn endpoint_error(scale : Double) -> Double {
+  (8.0e-16 * scale).min(1.0e-7)
+}

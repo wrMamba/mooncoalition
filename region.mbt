@@ -69,14 +69,58 @@ pub fn Game::with_share(
   }
   guard self.region(epsilon~) is Some(set) else { return None }
   let range = set.ranges[player]
-  if roundoff_equal(amount, range.minimum) {
-    return Some(range.at_min)
-  }
-  if roundoff_equal(amount, range.maximum) {
-    return Some(range.at_max)
-  }
-  if amount < range.minimum || amount > range.maximum {
-    return None
+  if amount <= range.minimum || amount >= range.maximum {
+    let endpoint = if amount <= range.minimum {
+      range.at_min
+    } else {
+      range.at_max
+    }
+    let delta = amount - endpoint[player]
+    if delta == 0.0 {
+      return Some(endpoint)
+    }
+    // A large complementary balance cannot relax a much smaller direct
+    // cap or floor. Check it on its own scale before restoring the point.
+    let quote = self.values[1 << player]
+    let violation = self.direction() * amount_add(quote, -amount) - epsilon
+    let quote_scale = quote.abs().max(amount.abs()).max(epsilon.abs())
+    if violation > endpoint_error(quote_scale) {
+      return None
+    }
+    // If the complementary coalition alone costs the full budget,
+    // its implied bound is exactly zero before relaxation.
+    if self.values[self.grand ^ (1 << player)] == self.total() &&
+      self.direction() * amount - epsilon >
+      endpoint_error(amount.abs().max(epsilon.abs())) {
+      return None
+    }
+    // A de-duplicated vertex can retain the representation obtained by
+    // subtracting a large complementary share. Restore the requested value
+    // exactly, offsetting it on the largest other coordinate.
+    let mut other = if player == 0 { 1 } else { 0 }
+    for i, x in endpoint {
+      if i != player && x.abs() > endpoint[other].abs() {
+        other = i
+      }
+    }
+    let scale = endpoint[other]
+      .abs()
+      .max(endpoint[player].abs())
+      .max(epsilon.abs())
+    if delta.abs() > endpoint_error(scale) {
+      return None
+    }
+    let point = endpoint.copy()
+    point[player] = amount
+    point[other] -= delta
+    if !self.feasible(
+        point,
+        epsilon,
+        tolerance=geometry_tolerance(point, epsilon),
+      ) {
+      return None
+    }
+    return Some(point)
   }
   let t = (amount - range.minimum) / (range.maximum - range.minimum)
   let split = Array::makei(self.size, i => {
