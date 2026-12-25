@@ -35,14 +35,14 @@ pub fn Game::verify(
   }
   let exposure = Array::make(self.size, 0.0)
   let mut sum = 0.0
-  let mut weighted = 0.0
+  let quotes = []
   for k, group in proof.groups {
     let w = proof.weights[k]
     if group <= 0 || group >= self.grand || !(w >= 0.0 && w <= 1.0) {
       return false
     }
     sum += w
-    weighted += w * self.values[group]
+    quotes.push(self.values[group])
     for i in 0..<self.size {
       if (group & (1 << i)) != 0 {
         exposure[i] += w
@@ -57,8 +57,17 @@ pub fn Game::verify(
       return false
     }
   }
-  let bound = self.direction() * (weighted - exposure[0] * self.total())
-  (bound - epsilon).abs() <= 0.0000001
+  // Accumulate the lower bound on a common monetary grid before
+  // dividing. Rounding each weighted quote first can flip an inclusive
+  // comparison even for a two-player half/half certificate.
+  let scale = decimal_grid(quotes, extra=[self.total()])
+  let mut weighted = Sum::zero()
+  for k, quote in quotes {
+    weighted = weighted.add(proof.weights[k] * ticks(quote, scale))
+  }
+  let net = weighted.add(-exposure[0] * ticks(self.total(), scale))
+  let bound = self.direction() * net.value() / scale.max(1.0)
+  amount_add(bound, -epsilon).abs() <= 0.0000001
 }
 
 ///|
@@ -74,7 +83,7 @@ pub fn Game::certificate(
   let gaps = self.excesses(result.allocation)
   let active = []
   for mask in 1..<self.grand {
-    if (gaps[mask] - result.epsilon).abs() <= 0.0000001 {
+    if amount_add(gaps[mask], -result.epsilon).abs() <= 0.0000001 {
       active.push(mask)
     }
   }

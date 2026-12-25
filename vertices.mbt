@@ -101,12 +101,13 @@ fn Game::feasible(
   epsilon : Double,
   tolerance~ : Double = 1.0e-7,
 ) -> Bool {
-  let sums = subset_sums(point)
-  if (sums[self.grand] - self.total()).abs() > tolerance {
+  let sums = subset_sums(point, money=true)
+  if amount_add(sums[self.grand], -self.total()).abs() > tolerance {
     return false
   }
   for mask in 1..<self.grand {
-    if self.direction() * (self.values[mask] - sums[mask]) > epsilon + tolerance {
+    let excess = self.direction() * amount_add(self.values[mask], -sums[mask])
+    if amount_add(excess, -epsilon) > tolerance {
       return false
     }
   }

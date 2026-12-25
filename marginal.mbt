@@ -52,6 +52,7 @@ pub struct Square {
 /// Returns None for supermodular benefits or submodular costs within tolerance.
 pub fn Game::convexity_witness(self : Game) -> Square? {
   let sign = self.direction()
+  let grid = decimal_grid(self.values, limit=TICK_LIMIT / 4.0)
   for i in 0..<self.size {
     let a = 1 << i
     for j in (i + 1)..<self.size {
@@ -59,13 +60,28 @@ pub fn Game::convexity_witness(self : Game) -> Square? {
       let remaining = self.grand ^ (a | b)
       let mut base = remaining
       while true {
-        let gap = sign *
+        let x = self.values[base | a]
+        let y = self.values[base | b]
+        let z = self.values[base]
+        let w = self.values[base | a | b]
+        // Other coalitions may have been computed at a different precision.
+        let scale = if grid == 0.0 {
+          decimal_grid([x, y, z, w], limit=TICK_LIMIT / 4.0)
+        } else {
+          grid
+        }
+        let difference = if scale == 0.0 {
+          Sum::zero().add(x).add(y).add(-z).add(-w).value()
+        } else {
           (
-            self.values[base | a] +
-            self.values[base | b] -
-            self.values[base] -
-            self.values[base | a | b]
-          )
+            ticks(x, scale) +
+            ticks(y, scale) -
+            ticks(z, scale) -
+            ticks(w, scale)
+          ) /
+          scale
+        }
+        let gap = sign * difference
         if gap > 0.0000001 {
           return Some({ base, first: i, second: j, gap, })
         }
