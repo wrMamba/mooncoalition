@@ -19,7 +19,9 @@ fn Game::direction(self : Game) -> Double {
 }
 
 ///|
-fn subset_sums(xs : Array[Double], money~ : Bool = false) -> Array[Double] {
+/// Do not round a subtotal before subtracting a quote: the low part may
+/// contain the entire saving or determine which side of a limit we are on.
+fn subset_totals(xs : Array[Double], money~ : Bool = true) -> Array[Sum] {
   let out = [Sum::zero()]
   for x in xs {
     let width = out.length()
@@ -27,7 +29,12 @@ fn subset_sums(xs : Array[Double], money~ : Bool = false) -> Array[Double] {
       out.push(if money { out[k].credit(x) } else { out[k].add(x) })
     }
   }
-  out.map(x => x.value())
+  out
+}
+
+///|
+fn subset_sums(xs : Array[Double]) -> Array[Double] {
+  subset_totals(xs, money=false).map(x => x.value())
 }
 
 ///|
@@ -50,12 +57,20 @@ pub fn Game::excesses(
   allocation : Array[Double],
 ) -> Array[Double] raise Problem {
   self.check_allocation(allocation)
-  let sums = subset_sums(allocation, money=true)
-  let sign = self.direction()
-  for i in 0..<sums.length() {
-    sums[i] = sign * amount_add(self.values[i], -sums[i])
+  let sums = subset_totals(allocation)
+  let sign = -self.direction()
+  let gaps = Array::makei(sums.length(), i => {
+    sign * sums[i].credit(-self.values[i]).value()
+  })
+  // An internal transfer between ordinary-sized shares can round back to
+  // the exact budget. Preserve that zero, but never drop an explicit fee
+  // small enough to disappear completely when added to the budget.
+  let budget = self.total()
+  if sums[self.grand].value() == budget &&
+    !allocation.any(x => x != 0.0 && budget + x == budget) {
+    gaps[self.grand] = 0.0
   }
-  sums
+  gaps
 }
 
 ///|

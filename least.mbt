@@ -51,13 +51,14 @@ pub fn Game::least_core(self : Game) -> LeastCore raise Problem {
     }
     // Score the allocation itself. The audit tolerance must not lower
     // the objective of a basis that violates a different constraint.
-    let sums = subset_sums(point, money=true)
-    if amount_add(sums[self.grand], -self.total()).abs() > 0.0000001 {
+    let sums = subset_totals(point)
+    if sums[self.grand].credit(-self.total()).value().abs() > 0.0000001 {
       return
     }
     let mut worst = -1.0e30
     for mask in 1..<self.grand {
-      let excess = self.direction() * amount_add(self.values[mask], -sums[mask])
+      let excess = -self.direction() *
+        sums[mask].credit(-self.values[mask]).value()
       worst = worst.max(excess)
       if worst >= best {
         return

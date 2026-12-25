@@ -26,18 +26,27 @@ pub fn Game::core_vertices(
     for mask in active {
       rows.push(self.equation(mask, Some(epsilon), scale~))
     }
-    guard solve(rows) is Some(candidate) else { return }
-    if scale > 1.0 {
-      for i in 0..<self.size {
-        candidate[i] /= scale
-      }
+    // Solve the 0/1 equations without intermediate rounded pivots. A
+    // large constant component must not set the precision of a small one.
+    let rhs = rows.map(row => row[self.size])
+    for row in rows {
+      ignore(row.pop())
     }
+    guard invert_scaled(rows) is Some(den) else { return }
+    let candidate = rows.map(row => {
+      let mut amount = Sum::zero()
+      for j, b in rhs {
+        let term = wide_product(row[self.size + j], b)
+        amount = amount.add(term.hi).add(term.lo)
+      }
+      amount.value() / (den * scale.max(1.0))
+    })
     let tolerance = geometry_tolerance(candidate, epsilon)
-    if !self.feasible(candidate, epsilon, tolerance~) {
+    if !self.feasible(candidate, epsilon, tolerance~, geometric=true) {
       return
     }
     for other in vertices {
-      if near_point(candidate, other, tolerance~) {
+      if near_point(candidate, other, tolerance~, geometric=true) {
         return
       }
     }
@@ -62,7 +71,12 @@ fn Game::equation(
   })
   let mut rhs = ticks(self.values[mask], scale)
   match epsilon {
-    Some(e) => rhs -= self.direction() * ticks(e, scale)
+    Some(e) =>
+      if scale == 0.0 {
+        rhs = amount_add(rhs, -self.direction() * e)
+      } else {
+        rhs -= self.direction() * ticks(e, scale)
+      }
     None => ()
   }
   row.push(rhs)
@@ -85,9 +99,15 @@ fn near_point(
   a : Array[Double],
   b : Array[Double],
   tolerance~ : Double = 1.0e-7,
+  geometric~ : Bool = false,
 ) -> Bool {
   for i, x in a {
-    if (x - b[i]).abs() > tolerance {
+    let limit = if geometric {
+      tolerance.min(endpoint_error(x.abs().max(b[i].abs())))
+    } else {
+      tolerance
+    }
+    if (x - b[i]).abs() > limit {
       return false
     }
   }
@@ -100,16 +120,79 @@ fn Game::feasible(
   point : Array[Double],
   epsilon : Double,
   tolerance~ : Double = 1.0e-7,
+  geometric~ : Bool = false,
 ) -> Bool {
-  let sums = subset_sums(point, money=true)
-  if amount_add(sums[self.grand], -self.total()).abs() > tolerance {
+  let sums = subset_totals(point)
+  if sums[self.grand].credit(-self.total()).value().abs() > tolerance {
     return false
   }
+  let magnitudes = if geometric {
+    subset_sums(point.map(x => x.abs()))
+  } else {
+    []
+  }
   for mask in 1..<self.grand {
-    let excess = self.direction() * amount_add(self.values[mask], -sums[mask])
-    if amount_add(excess, -epsilon) > tolerance {
+    let quote = self.values[mask]
+    let excess = -self.direction() * sums[mask].credit(-quote).value()
+    let limit = if geometric {
+      // Opposite signs can cancel differences computed earlier at a
+      // larger scale. Propagate only the errors of tight individual caps.
+      let mut error = endpoint_error(magnitudes[mask].max(epsilon.abs()))
+      if magnitudes[mask] > sums[mask].value().abs() {
+        for i, x in point {
+          let bit = 1 << i
+          if (mask & bit) != 0 {
+            let delta = amount_add(self.values[bit], -x)
+            let bound = self.face_error(bit, x.abs(), epsilon)
+            if amount_add(self.direction() * delta, -epsilon).abs() <= bound {
+              error = error.max(bound)
+            }
+          }
+        }
+      }
+      // An exact zero bound must not inherit the scale of a loose cap
+      // on the other side of the interval.
+      if self.values[self.grand ^ mask] == self.total() &&
+        amount_add(self.direction() * sums[mask].value(), -epsilon) > error {
+        return false
+      }
+      tolerance.min(error.max(self.face_error(mask, magnitudes[mask], epsilon)))
+    } else {
+      tolerance
+    }
+    if amount_add(excess, -epsilon) > limit {
       return false
     }
   }
   true
+}
+
+///|
+/// Only a nearly coincident opposite bound can introduce the scale of a
+/// large complementary payment into a small direct constraint. If the
+/// opposite quote is the budget, that subtraction is exact instead.
+fn Game::face_error(
+  self : Game,
+  mask : Int32,
+  magnitude : Double,
+  epsilon : Double,
+) -> Double {
+  let quote = self.values[mask]
+  let other = self.values[self.grand ^ mask]
+  let direct = magnitude.max(quote.abs()).max(epsilon.abs())
+  let error = endpoint_error(direct)
+  if other == self.total() {
+    return error
+  }
+  let opposite = amount_add(self.total(), -other)
+  let width = amount_add(
+    amount_add(quote, -opposite),
+    -2.0 * self.direction() * epsilon,
+  )
+  let roundoff = endpoint_error(self.total().abs().max(other.abs()))
+  if width.abs() <= roundoff {
+    error.max(roundoff)
+  } else {
+    error
+  }
 }

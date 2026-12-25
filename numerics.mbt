@@ -112,3 +112,24 @@ fn ticks(x : Double, scale : Double) -> Double {
 fn endpoint_error(scale : Double) -> Double {
   (8.0e-16 * scale).min(1.0e-7)
 }
+
+///|
+/// Split bounded factors before multiplying. Keep the low part when
+/// subtracting nearly equal products (billing, projections, dual bounds).
+fn wide_product(n : Double, rate : Double) -> Sum {
+  let a = n * 134217729.0
+  let b = rate * 134217729.0
+  let nh = a - (a - n)
+  let rh = b - (b - rate)
+  let nl = n - nh
+  let rl = rate - rh
+  let hi = n * rate
+  let lo = nh * rh - hi + nh * rl + nl * rh + nl * rl
+  { hi, lo, }
+}
+
+///|
+fn Sum::add_multiple(self : Sum, x : Sum, factor : Double) -> Sum {
+  let product = wide_product(x.hi, factor)
+  self.add(product.hi).add(product.lo).add(x.lo * factor)
+}

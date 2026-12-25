@@ -57,17 +57,34 @@ pub fn Game::verify(
       return false
     }
   }
-  // Accumulate the lower bound on a common monetary grid before
-  // dividing. Rounding each weighted quote first can flip an inclusive
-  // comparison even for a two-player half/half certificate.
+  // Use common integer masses for exactly round-tripping fractions. In
+  // particular, do not round each third before subtracting the budget.
+  let den = mass_scale(proof.weights)
   let scale = decimal_grid(quotes, extra=[self.total()])
-  let mut weighted = Sum::zero()
+  let total = ticks(self.total(), scale)
+  let mut net = Sum::zero()
   for k, quote in quotes {
-    weighted = weighted.add(proof.weights[k] * ticks(quote, scale))
+    let mut gap = Sum::zero().add(ticks(quote, scale))
+    if (proof.groups[k] & 1) != 0 {
+      gap = gap.add(-total)
+    }
+    net = net.add_multiple(gap, ticks(proof.weights[k], den))
   }
-  let net = weighted.add(-exposure[0] * ticks(self.total(), scale))
-  let bound = self.direction() * net.value() / scale.max(1.0)
+  let bound = self.direction() * net.value() / (scale.max(1.0) * den.max(1.0))
   amount_add(bound, -epsilon).abs() <= 0.0000001
+}
+
+///|
+/// A basic balance matrix of size <= 5 has |det| <= 5^(5/2) < 56.
+/// Never snap a caller's nearby but different weight onto a fraction.
+fn mass_scale(weights : Array[Double]) -> Double {
+  for d in 1..<=56 {
+    let den = d.to_double()
+    if weights.all(w => ticks(w, den) / den == w) {
+      return den
+    }
+  }
+  decimal_grid(weights)
 }
 
 ///|
@@ -100,16 +117,13 @@ pub fn Game::certificate(
         let diff = ((mask >> i) & 1) - (mask & 1)
         row.push(diff.to_double())
       }
-      row.push(0.0)
       rows.push(row)
     }
-    rows.push(Array::make(self.size + 1, 1.0))
-    guard solve(rows) is Some(weights) else { return }
-    for j, w in weights {
-      if w.abs() < 1.0e-14 {
-        weights[j] = 0.0
-      }
-    }
+    rows.push(Array::make(self.size, 1.0))
+    // The RHS is the last unit vector. Read the last inverse column,
+    // dividing once per weight rather than at each elimination step.
+    guard invert_scaled(rows) is Some(den) else { return }
+    let weights = rows.map(row => row[2 * self.size - 1] / den)
     let proof = { groups, weights, }
     if self.verify(result.allocation, result.epsilon, proof) {
       found = Some(proof)

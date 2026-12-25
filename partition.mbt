@@ -18,7 +18,11 @@ pub fn Game::best_partition(self : Game) -> Partition raise Problem {
     limit=TICK_LIMIT / self.size.to_double(),
   )
   let prices = self.values.map(x => ticks(x, scale))
-  let score = prices.copy()
+  // A tiny contract can disappear from a rounded subtotal, then become
+  // the entire improvement once a later block offsets the large amount.
+  let score = prices.map(x => Sum::zero().add(x))
+  let fees = prices.map(x => if x == 0.0 { 1.0e16 } else { x.abs() })
+  let smallest = fees.copy()
   let parts = Array::make(self.grand + 1, 1)
   let first = Array::makei(self.grand + 1, i => i)
   let sign = self.direction()
@@ -29,19 +33,23 @@ pub fn Game::best_partition(self : Game) -> Partition raise Problem {
     while remainder != 0 {
       let head = mask ^ remainder
       let trial = if scale == 0.0 {
-        amount_add(prices[head], score[remainder])
+        score[remainder].credit(prices[head])
       } else {
-        prices[head] + score[remainder]
+        score[remainder].add(prices[head])
       }
+      let fee = smallest[remainder].min(fees[head])
       let count = 1 + parts[remainder]
-      let tied = if scale > 0.0 {
-        trial == score[mask]
+      let current = score[mask]
+      let diff = trial.add(-current.hi).add(-current.lo).value()
+      let tied = if scale > 0.0 ||
+        fee.min(smallest[mask]) <= endpoint_error(current.value().abs()) {
+        diff == 0.0
       } else {
-        roundoff_equal(trial, score[mask])
+        roundoff_equal(trial.value(), current.value())
       }
-      if (!tied && sign * (trial - score[mask]) > 0.0) ||
-        (tied && count < parts[mask]) {
+      if (!tied && sign * diff > 0.0) || (tied && count < parts[mask]) {
         score[mask] = trial
+        smallest[mask] = fee
         parts[mask] = count
         first[mask] = head
       }
@@ -55,9 +63,9 @@ pub fn Game::best_partition(self : Game) -> Partition raise Problem {
     groups.push(head)
     pending = pending ^ head
   }
-  let value = score[self.grand] / scale.max(1.0)
+  let value = score[self.grand].value() / scale.max(1.0)
   let improvement = sign *
-    (score[self.grand] - prices[self.grand]) /
+    score[self.grand].add(-prices[self.grand]).value() /
     scale.max(1.0)
   { groups, value, improvement, }
 }

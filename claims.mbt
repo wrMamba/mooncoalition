@@ -4,7 +4,6 @@
 pub struct Claims {
   estate : Double
   priv face : Array[Double]
-  priv total : Double
 }
 
 ///|
@@ -23,15 +22,15 @@ pub fn claims(estate : Double, face : Array[Double]) -> Claims raise Problem {
   if estate < 0.0 || (estate > total && !roundoff_equal(estate, total)) {
     raise Unbalanced
   }
-  { estate, face: face.copy(), total, }
+  { estate, face: face.copy(), }
 }
 
 ///|
 pub fn Claims::guarantees(self : Claims) -> Game raise Problem {
-  let promises = subset_sums(self.face, money=true)
+  let promises = subset_totals(self.face)
   let all = promises.length() - 1
   let values = Array::makei(all + 1, mask => {
-    amount_add(self.estate, -promises[all ^ mask]).max(0.0)
+    (-promises[all ^ mask].credit(-self.estate).value()).max(0.0)
   })
   values[0] = 0.0
   game(Benefit, self.face.length(), values)
@@ -76,6 +75,37 @@ pub fn Claims::equal_awards(self : Claims) -> Array[Double] {
 
 ///|
 pub fn Claims::equal_losses(self : Claims) -> Array[Double] {
-  let lost = fill_caps(self.face, amount_add(self.total, -self.estate).max(0.0))
-  Array::makei(self.face.length(), i => amount_add(self.face[i], -lost[i]))
+  // Lower the common loss threshold from the largest face amount.
+  // Spend the estate directly instead of first subtracting a tiny estate
+  // from the sum of all claims. Each step admits another distinct level.
+  let mut level = self.face.fold(init=0.0, (a, b) => a.max(b))
+  let mut remaining = Sum::zero().add(self.estate)
+  while level > 0.0 {
+    let mut next = 0.0
+    let mut count = 0
+    for x in self.face {
+      if x >= level {
+        count += 1
+      } else {
+        next = next.max(x)
+      }
+    }
+    let mut after = remaining
+    for _ in 0..<count {
+      after = after.credit(-level).credit(next)
+    }
+    if after.value() <= 0.0 {
+      let part = remaining.value() / count.to_double()
+      return self.face.map(x => {
+        if x < level {
+          0.0
+        } else {
+          amount_add(amount_add(x, -level), part).min(x)
+        }
+      })
+    }
+    remaining = after
+    level = next
+  }
+  self.face.copy()
 }

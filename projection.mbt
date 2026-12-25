@@ -26,27 +26,41 @@ fn project_face(
       }
       line.push(dot)
     }
-    let mut rhs = -row[width]
-    for i in 0..<width {
-      rhs += row[i] * target[i]
-    }
-    line.push(rhs)
     gram.push(line)
   }
-  guard solve(gram) is Some(weights) else { return None }
-  let result = target.copy()
+  // A full-rank Gram matrix has positive leading minors, so the common
+  // denominator is positive. Keep it until after subtracting the normals:
+  // a large shift along the budget normal must cancel out, not buy slack.
+  guard invert_scaled(gram) is Some(den) else { return None }
+  let n = rows.length()
+  let scale = decimal_grid(target, extra=rows.map(row => row[width]))
+  let y = target.map(x => ticks(x, scale))
+  let residual = rows.map(row => {
+    let mut rhs = Sum::zero().add(-ticks(row[width], scale))
+    for i in 0..<width {
+      if row[i] != 0.0 {
+        rhs = rhs.add(y[i])
+      }
+    }
+    rhs
+  })
+  let result = y.map(x => wide_product(x, den))
   for j, row in rows {
-    // The budget multiplier is free. On every proper constraint the
-    // outward normal must have a nonnegative multiplier (KKT). Comparing
-    // squared distances alone loses tiny differences at large offsets.
-    if j > 0 && direction * weights[j] > 0.0 {
+    let mut weight = Sum::zero()
+    for k in 0..<n {
+      weight = weight.add_multiple(residual[k], gram[j][n + k])
+    }
+    // Only the budget multiplier is free (KKT).
+    if j > 0 && direction * weight.value() > 0.0 {
       return None
     }
     for i in 0..<width {
-      result[i] -= weights[j] * row[i]
+      if row[i] != 0.0 {
+        result[i] = result[i].add(-weight.hi).add(-weight.lo)
+      }
     }
   }
-  Some(result)
+  Some(result.map(x => x.value() / (den * scale.max(1.0))))
 }
 
 ///|
@@ -65,7 +79,6 @@ pub fn Game::nearest(
     check_amount(x, i)
   }
   check_relaxation(epsilon)
-  let input_error = geometry_tolerance(target, epsilon)
   let mut answer = None
   let budget = self.equation(self.grand, None)
   for width in 0..<self.size {
@@ -85,8 +98,8 @@ pub fn Game::nearest(
         let diff = x - target[i]
         distance += diff * diff
       }
-      let tolerance = input_error.max(geometry_tolerance(point, epsilon))
-      if !self.feasible(point, epsilon, tolerance~) {
+      let tolerance = geometry_tolerance(point, epsilon)
+      if !self.feasible(point, epsilon, tolerance~, geometric=true) {
         return
       }
       answer = Some({

@@ -63,3 +63,44 @@ fn combinations(
     }
   }
 }
+
+///|
+/// Fraction-free elimination of [A | I] into [d I | d A^-1]. Only for
+/// the integer Gram and balance matrices of order <= 5. Every intermediate
+/// entry is a minor (bounded by (5 sqrt(5))^5), so products are exact in
+/// Double and divisions by the preceding pivot have integer results.
+fn invert_scaled(rows : Array[Array[Double]]) -> Double? {
+  let n = rows.length()
+  for i, row in rows {
+    for j in 0..<n {
+      row.push(if i == j { 1.0 } else { 0.0 })
+    }
+  }
+  let mut previous = 1.0
+  for k in 0..<n {
+    let mut r = k
+    while r < n && rows[r][k] == 0.0 {
+      r += 1
+    }
+    if r == n {
+      return None
+    }
+    let pivot = rows[r]
+    rows[r] = rows[k]
+    rows[k] = pivot
+    for i, row in rows {
+      if i == k {
+        continue
+      }
+      let multiplier = row[k]
+      for j in 0..<(2 * n) {
+        if j != k {
+          row[j] = (pivot[k] * row[j] - multiplier * pivot[j]) / previous
+        }
+      }
+      row[k] = 0.0
+    }
+    previous = pivot[k]
+  }
+  Some(previous)
+}

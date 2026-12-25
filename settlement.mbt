@@ -29,22 +29,6 @@ priv struct BillGap {
 }
 
 ///|
-/// Split the two factors so cancellation against a quote does not discard
-/// the low bits of the product. All inputs here are bounded, finite and
-/// either whole counts or a rate >= 0.001 (possibly in decimal ticks).
-fn bill_product(n : Double, rate : Double) -> Sum {
-  let a = n * 134217729.0
-  let b = rate * 134217729.0
-  let nh = a - (a - n)
-  let rh = b - (b - rate)
-  let nl = n - nh
-  let rl = rate - rh
-  let hi = n * rate
-  let lo = nh * rh - hi + nh * rl + nl * rh + nl * rl
-  { hi, lo, }
-}
-
-///|
 fn BillGap::difference(
   self : BillGap,
   other : BillGap,
@@ -58,7 +42,7 @@ fn BillGap::difference(
   } else {
     grid
   }
-  bill_product(self.units - other.units, ticks(quantum, scale))
+  wide_product(self.units - other.units, ticks(quantum, scale))
   .add(-ticks(self.quote, scale))
   .add(ticks(other.quote, scale))
   .value()
@@ -85,7 +69,7 @@ fn closer_bill(
     }
   }
   let scale = decimal_grid(amounts, extra=[quantum])
-  let mut diff = bill_product(units, ticks(quantum, scale))
+  let mut diff = wide_product(units, ticks(quantum, scale))
   for x in amounts {
     diff = diff.add(ticks(x, scale))
   }
@@ -124,7 +108,7 @@ pub fn Game::settle(
       open = open | (1 << i)
     }
   }
-  if amount_add(sum.value(), -self.total()).abs() > 0.0000001 {
+  if sum.credit(-self.total()).value().abs() > 0.0000001 {
     raise Unbalanced
   }
   let units = (self.total() / quantum + 0.5).floor()
