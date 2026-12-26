@@ -46,6 +46,9 @@ pub fn Game::transfer(
       lower_group = group
     }
   }
+  if high - low <= 1.0e-7 && !self.decimal_overlap(allocation, a, b) {
+    return None
+  }
   if low > high {
     // Estimate cancellation only from the two binding coalitions. Prefer
     // the endpoint computed at smaller scale, then check the actual split.
@@ -79,4 +82,65 @@ pub fn Game::transfer(
     high = t
   }
   Some({ low, high, lower_group, upper_group, })
+}
+
+///|
+/// Two limits can round to the very same transfer even though their
+/// decimal constraints do not intersect. Compare those bounds before
+/// division, including ties, without applying the audit allowance. Other
+/// inputs still use the cancellation check for computed complements.
+fn Game::decimal_overlap(
+  self : Game,
+  allocation : Array[Double],
+  a : Int32,
+  b : Int32,
+) -> Bool {
+  let scale = solver_scale(allocation, self.values)
+  let sums : Array[Sum?] = [Some(Sum::zero())]
+  for x in allocation {
+    let width = sums.length()
+    let valid = on_amount_grid(x)
+    let part = lifted(x, scale)
+    for i in 0..<width {
+      sums.push(
+        if valid {
+          sums[i].map(s => s.add(part.hi).add(part.lo))
+        } else {
+          None
+        },
+      )
+    }
+  }
+  let mut low : Sum? = None
+  let mut high : Sum? = None
+  for group in 1..<self.grand {
+    let donor = (group & a) != 0
+    if donor == ((group & b) != 0) {
+      continue
+    }
+    guard sums[group] is Some(sum) else { continue }
+    let quote = self.values[group]
+    if !on_amount_grid(quote) {
+      continue
+    }
+    let gap = sum.add_multiple(lifted(quote, scale), -1.0)
+    let limit = if donor { gap } else { Sum::zero().add(-gap.hi).add(-gap.lo) }
+    if donor == (self.kind == Cost) {
+      if low is Some(prev) && limit.add(-prev.hi).add(-prev.lo).value() <= 0.0 {
+        continue
+      }
+      low = Some(limit)
+    } else {
+      if high is Some(prev) && limit.add(-prev.hi).add(-prev.lo).value() >= 0.0 {
+        continue
+      }
+      high = Some(limit)
+    }
+    if low is Some(l) &&
+      high is Some(h) &&
+      l.add(-h.hi).add(-h.lo).value() > 0.0 {
+      return false
+    }
+  }
+  true
 }

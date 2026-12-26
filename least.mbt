@@ -15,39 +15,23 @@ pub fn Game::least_core(self : Game) -> LeastCore raise Problem {
   if self.size > 5 {
     raise InvalidSize(self.size)
   }
-  // An inactive repeating quote must not perturb elimination of a
-  // decimal basis. Normalize each solution before comparing objectives.
-  let common = decimal_grid(self.values, limit=1.0e13)
   let mut best = 1.0e30
   let mut answer = []
   combinations(self.grand - 1, self.size, fn(active) {
-    let scale = if common > 0.0 {
-      common
-    } else {
-      decimal_grid(
-        active.map(m => self.values[m]),
-        extra=[self.total()],
-        limit=1.0e13,
-      )
-    }
-    let budget = self.equation(self.grand, None, scale~)
-    budget.insert(self.size, 0.0)
+    let budget = self.normal(self.grand)
+    budget.push(0.0)
+    budget.push(self.total())
     let rows = [budget]
     for mask in active {
-      let row = self.equation(mask, None, scale~)
-      row.insert(self.size, self.direction())
+      let row = self.normal(mask)
+      row.push(self.direction())
+      row.push(self.values[mask])
       rows.push(row)
     }
-    guard solve(rows) is Some(point) else { return }
-    guard point.pop() is Some(e) else { return }
-    let objective = e / scale.max(1.0)
+    guard solve(rows, dual_sign=self.direction()) is Some(point) else { return }
+    guard point.pop() is Some(objective) else { return }
     if objective >= best {
       return
-    }
-    if scale > 1.0 {
-      for i in 0..<self.size {
-        point[i] /= scale
-      }
     }
     // Score the allocation itself. The audit tolerance must not lower
     // the objective of a basis that violates a different constraint.

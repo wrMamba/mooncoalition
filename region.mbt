@@ -103,10 +103,16 @@ pub fn Game::with_share(
         other = i
       }
     }
-    let scale = endpoint[other]
-      .abs()
-      .max(endpoint[player].abs())
-      .max(epsilon.abs())
+    // Compare on the selected coordinate's scale when neither endpoint
+    // nor request carries cancellation noise. A loose recurring quote in
+    // another coalition cannot turn two distinct decimal amounts into one.
+    let scale = if endpoint[player] == 0.0 ||
+      (on_amount_grid(endpoint[player]) && on_amount_grid(amount)) ||
+      self.grid_faces(epsilon).all(ok => ok) {
+      endpoint[player].abs().max(amount.abs())
+    } else {
+      endpoint[other].abs().max(endpoint[player].abs()).max(epsilon.abs())
+    }
     if delta.abs() > endpoint_error(scale) {
       return None
     }

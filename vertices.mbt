@@ -9,78 +9,94 @@ pub fn Game::core_vertices(
     raise InvalidSize(self.size)
   }
   check_relaxation(epsilon)
-  let common = decimal_grid(self.values, extra=[epsilon], limit=1.0e13)
+  let scale = solver_scale(self.values, [epsilon])
+  let bounds = self.bounds(epsilon, scale)
+  let grid = self.grid_faces(epsilon)
   let vertices = []
+  let exact = []
+  let bases = []
   combinations(self.grand - 1, self.size - 1, fn(active) {
-    // A slack constraint with a repeating price is not in this system.
-    let scale = if common > 0.0 {
-      common
-    } else {
-      decimal_grid(
-        active.map(m => self.values[m]),
-        extra=[self.total(), epsilon],
-        limit=1.0e13,
-      )
-    }
-    let rows = [self.equation(self.grand, None, scale~)]
+    let rows = [self.normal(self.grand)]
+    let rhs = [bounds[self.grand]]
     for mask in active {
-      rows.push(self.equation(mask, Some(epsilon), scale~))
+      rows.push(self.normal(mask))
+      rhs.push(bounds[mask])
     }
-    // Solve the 0/1 equations without intermediate rounded pivots. A
-    // large constant component must not set the precision of a small one.
-    let rhs = rows.map(row => row[self.size])
-    for row in rows {
-      ignore(row.pop())
+    guard solve_basis(rows, rhs) is Some(p) else { return }
+    let decimal = grid[self.grand] && active.all(m => grid[m])
+    if decimal &&
+      !self.check_faces(p.den, mask => p.subtotal(mask), bounds, grid) {
+      return
     }
-    guard invert_scaled(rows) is Some(den) else { return }
-    let candidate = rows.map(row => {
-      let mut amount = Sum::zero()
-      for j, b in rhs {
-        let term = wide_product(row[self.size + j], b)
-        amount = amount.add(term.hi).add(term.lo)
-      }
-      amount.value() / (den * scale.max(1.0))
-    })
+    let candidate = p.amounts(scale)
     let tolerance = geometry_tolerance(candidate, epsilon)
     if !self.feasible(candidate, epsilon, tolerance~, geometric=true) {
       return
     }
-    for other in vertices {
-      if near_point(candidate, other, tolerance~, geometric=true) {
+    for i, other in vertices {
+      if candidate == other {
+        return
+      }
+      if !(decimal && exact[i]) &&
+        near_point(candidate, other, tolerance~) &&
+        (
+          self.on_faces(candidate, bases[i], epsilon) ||
+          self.on_faces(other, active, epsilon)
+        ) {
         return
       }
     }
     vertices.push(candidate)
+    bases.push(active.copy())
+    exact.push(decimal)
   })
   vertices
 }
 
 ///|
-fn Game::equation(
+fn Game::grid_faces(self : Game, epsilon : Double) -> Array[Bool] {
+  let exact = on_amount_grid(epsilon)
+  self.values.map(x => exact && on_amount_grid(x))
+}
+
+///|
+/// Test decimal constraints in numerator units, before rounding shares.
+fn Game::check_faces(
   self : Game,
-  mask : Int32,
-  epsilon : Double?,
-  scale~ : Double = 0.0,
-) -> Array[Double] {
-  let row = Array::makei(self.size, i => {
-    if (mask & (1 << i)) != 0 {
-      1.0
+  den : Double,
+  subtotal : (Int32) -> Sum,
+  bounds : Array[Sum],
+  grid : Array[Bool],
+) -> Bool {
+  for mask in 1..<self.grand {
+    if !grid[mask] {
+      continue
+    }
+    let gap = subtotal(mask).add_multiple(bounds[mask], -den)
+    let excess = -self.direction() * gap.value()
+    if (if den > 0.0 { excess } else { -excess }) > 0.0 {
+      return false
+    }
+  }
+  true
+}
+
+///|
+fn Game::normal(self : Game, mask : Int32) -> Array[Double] {
+  Array::makei(self.size, i => ((mask >> i) & 1).to_double())
+}
+
+///|
+fn Game::bounds(self : Game, epsilon : Double, scale : Double) -> Array[Sum] {
+  let slack = lifted(-self.direction() * epsilon, scale)
+  Array::makei(self.grand + 1, mask => {
+    let b = lifted(self.values[mask], scale)
+    if mask == self.grand {
+      b
     } else {
-      0.0
+      b.add(slack.hi).add(slack.lo)
     }
   })
-  let mut rhs = ticks(self.values[mask], scale)
-  match epsilon {
-    Some(e) =>
-      if scale == 0.0 {
-        rhs = amount_add(rhs, -self.direction() * e)
-      } else {
-        rhs -= self.direction() * ticks(e, scale)
-      }
-    None => ()
-  }
-  row.push(rhs)
-  row
 }
 
 ///|
@@ -99,15 +115,44 @@ fn near_point(
   a : Array[Double],
   b : Array[Double],
   tolerance~ : Double = 1.0e-7,
-  geometric~ : Bool = false,
 ) -> Bool {
   for i, x in a {
-    let limit = if geometric {
-      tolerance.min(endpoint_error(x.abs().max(b[i].abs())))
-    } else {
-      tolerance
+    if (x - b[i]).abs() > tolerance {
+      return false
     }
-    if (x - b[i]).abs() > limit {
+  }
+  true
+}
+
+///|
+/// A vertex is determined by the budget and its independent tight faces.
+/// Compare those equations rather than a nearly zero residual coordinate
+/// obtained by subtracting rounded shares. If a quote equals the budget,
+/// test the complementary sum against zero on its own scale.
+fn Game::on_faces(
+  self : Game,
+  point : Array[Double],
+  active : Array[Int32],
+  epsilon : Double,
+) -> Bool {
+  for mask in active {
+    let complement = self.values[mask] == self.total()
+    let group = if complement { self.grand ^ mask } else { mask }
+    let mut total = Sum::zero()
+    let mut magnitude = 0.0
+    for i, x in point {
+      if (group & (1 << i)) != 0 {
+        total = total.credit(x)
+        magnitude += x.abs()
+      }
+    }
+    let delta = if complement {
+      -total.value()
+    } else {
+      total.credit(-self.values[mask]).value()
+    }
+    if amount_add(delta, self.direction() * epsilon).abs() >
+      endpoint_error(magnitude.max(epsilon.abs())) {
       return false
     }
   }

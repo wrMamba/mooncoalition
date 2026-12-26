@@ -1,39 +1,71 @@
 ///|
-/// Solve a small augmented system in place. Constraints have integer
-/// coefficients of magnitude at most one. Pivoting only touches the suffix.
-fn solve(rows : Array[Array[Double]]) -> Array[Double]? {
+/// Keep common denominators through the feasibility check. Rounding a
+/// large coordinate to Double first can hide a small, real budget deficit.
+priv struct BasisPoint {
+  nums : Array[Sum]
+  den : Double
+}
+
+///|
+fn BasisPoint::amounts(self : BasisPoint, scale : Double) -> Array[Double] {
+  self.nums.map(x => x.quotient(self.den * scale))
+}
+
+///|
+fn BasisPoint::subtotal(self : BasisPoint, mask : Int32) -> Sum {
+  let mut total = Sum::zero()
+  for i, x in self.nums {
+    if (mask & (1 << i)) != 0 {
+      total = total.add(x.hi).add(x.lo)
+    }
+  }
+  total
+}
+
+///|
+/// Apply a small integer inverse before dividing. A large common offset
+/// must cancel out before we round a small share or the LP objective.
+fn solve_basis(
+  rows : Array[Array[Double]],
+  rhs : Array[Sum],
+  dual_sign~ : Double = 0.0,
+) -> BasisPoint? {
+  guard invert_scaled(rows) is Some(den) else { return None }
   let n = rows.length()
-  for col in 0..<n {
-    let mut best = col
-    for i in (col + 1)..<n {
-      if rows[i][col].abs() > rows[best][col].abs() {
-        best = i
-      }
-    }
-    let pivot = rows[best]
-    let divisor = pivot[col]
-    if divisor.abs() < 0.0000000001 {
-      return None
-    }
-    rows[best] = rows[col]
-    rows[col] = pivot
-    for k in col..<=n {
-      pivot[k] = pivot[k] / divisor
-    }
-    for i in 0..<n {
-      if i == col {
-        continue
-      }
-      let scale = rows[i][col]
-      if scale == 0.0 {
-        continue
-      }
-      for k in col..<=n {
-        rows[i][k] = rows[i][k] - scale * pivot[k]
+  // For a least-core basis the objective row gives the dual weights
+  // (up to the cost/benefit sign). A negative weight cannot certify a
+  // minimum; another basis covers that vertex if it is degenerate.
+  if dual_sign != 0.0 {
+    for j in 1..<n {
+      if dual_sign * rows[n - 1][n + j] * den < 0.0 {
+        return None
       }
     }
   }
-  Some(Array::makei(n, i => rows[i][n]))
+  let nums = rows.map(row => {
+    let mut amount = Sum::zero()
+    for j, b in rhs {
+      amount = amount.add_multiple(b, row[n + j])
+    }
+    amount
+  })
+  Some({ nums, den, })
+}
+
+///|
+fn solve(
+  rows : Array[Array[Double]],
+  dual_sign~ : Double = 0.0,
+) -> Array[Double]? {
+  let n = rows.length()
+  let b = rows.map(row => row[n])
+  for row in rows {
+    ignore(row.pop())
+  }
+  let scale = solver_scale(b, [])
+  solve_basis(rows, b.map(x => lifted(x, scale)), dual_sign~).map(p => {
+    p.amounts(scale)
+  })
 }
 
 ///|
@@ -66,7 +98,7 @@ fn combinations(
 
 ///|
 /// Fraction-free elimination of [A | I] into [d I | d A^-1]. Only for
-/// the integer Gram and balance matrices of order <= 5. Every intermediate
+/// Gram/balance matrices of order <= 5 and 0/±1 systems of order <= 6. Every intermediate
 /// entry is a minor (bounded by (5 sqrt(5))^5), so products are exact in
 /// Double and divisions by the preceding pivot have integer results.
 fn invert_scaled(rows : Array[Array[Double]]) -> Double? {

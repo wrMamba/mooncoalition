@@ -133,3 +133,44 @@ fn Sum::add_multiple(self : Sum, x : Sum, factor : Double) -> Sum {
   let product = wide_product(x.hi, factor)
   self.add(product.hi).add(product.lo).add(x.lo * factor)
 }
+
+///|
+/// Select a common unit for the linear forms, not a common rounding
+/// rule. A repeating target or relaxation must not force exact decimal
+/// quotes off their grid. Lift non-grid terms with their low parts intact.
+fn solver_scale(xs : Array[Double], extra : Array[Double]) -> Double {
+  let mut scale = 1.0
+  for amounts in [xs, extra] {
+    for x in amounts {
+      scale = scale.max(decimal_grid([x]))
+    }
+  }
+  scale
+}
+
+///|
+fn lifted(x : Double, scale : Double) -> Sum {
+  let d = decimal_grid([x])
+  if d > 0.0 && d <= scale {
+    wide_product(ticks(x, d), scale / d)
+  } else {
+    wide_product(x, scale)
+  }
+}
+
+///|
+/// Reserve two digits of headroom. A recurring quotient such as 10000/3
+/// can round-trip through a 16-digit decimal without being an exact tick.
+fn on_amount_grid(x : Double) -> Bool {
+  decimal_grid([x], limit=1.0e13) != 0.0
+}
+
+///|
+/// Undo the common integer scale without first throwing away low ticks.
+/// The same point can be reached through bases with different determinants.
+fn Sum::quotient(self : Sum, den : Double) -> Double {
+  let q = self.value() / den
+  let product = wide_product(q, den)
+  let residual = self.add(-product.hi).add(-product.lo)
+  q + residual.value() / den
+}
