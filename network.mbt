@@ -55,10 +55,23 @@ pub fn Network::tree(self : Network, group : Int32) -> Tree? raise Problem {
   if group < 0 || group >= 1 << self.size {
     raise InvalidMask(group)
   }
+  self
+  .unrounded_tree(group)
+  .map(pair => {
+    let (links, price) = pair
+    { links, price: price.amount(), }
+  })
+}
+
+///|
+fn Network::unrounded_tree(
+  self : Network,
+  group : Int32,
+) -> (Array[Link], Fees)? {
   let mut remaining = group
   let costs = self.matrix[self.size].copy()
   let parent = Array::make(self.size, self.size)
-  let mut price = Sum::zero()
+  let mut price = Fees::zero()
   let links = []
   while remaining != 0 {
     let mut nearest = -1
@@ -73,7 +86,7 @@ pub fn Network::tree(self : Network, group : Int32) -> Tree? raise Problem {
     if nearest < 0 {
       return None
     }
-    price = price.credit(costs[nearest])
+    price = price.merge(Fees::line(costs[nearest]))
     links.push({ a: parent[nearest], b: nearest, cost: costs[nearest], })
     remaining = remaining ^ (1 << nearest)
     for i in 0..<self.size {
@@ -84,16 +97,34 @@ pub fn Network::tree(self : Network, group : Int32) -> Tree? raise Problem {
       }
     }
   }
-  Some({ links, price: price.value(), })
+  Some((links, price))
 }
 
 ///|
 /// Missing links to the source make some standalone costs undefined.
 pub fn Network::connection_cost(self : Network) -> Game raise Problem {
   let costs = [0.0]
+  let pooled = [Fees::zero()]
+  let invoice = [Fees::zero()]
+  let direct = self.matrix[self.size]
   for mask in 1..<(1 << self.size) {
-    guard self.tree(mask) is Some(t) else { raise MissingQuote(mask) }
-    costs.push(t.price)
+    guard self.unrounded_tree(mask) is Some((links, price)) else {
+      raise MissingQuote(mask)
+    }
+    costs.push(price.amount())
+    invoice.push(price)
+    // Prim adds each member as the child of exactly one edge. Remove the
+    // independent source links and keep both sides until any fixed relays have been removed.
+    let mut change = Fees::zero()
+    for edge in links {
+      if edge.cost != direct[edge.b] {
+        change = change
+          .merge(Fees::line(edge.cost))
+          .merge(Fees::line(-direct[edge.b]))
+      }
+    }
+    pooled.push(change)
   }
-  game(Cost, self.size, costs)
+  let result = game(Cost, self.size, costs)
+  result.with_pool(Some({ base: pooled, lines: [], invoice, origin: [], }))
 }

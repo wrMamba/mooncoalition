@@ -55,16 +55,31 @@ fn solve_basis(
 ///|
 fn solve(
   rows : Array[Array[Double]],
+  rhs~ : Array[Sum] = [],
+  scale~ : Double = 1.0,
   dual_sign~ : Double = 0.0,
 ) -> Array[Double]? {
   let n = rows.length()
-  let b = rows.map(row => row[n])
-  for row in rows {
-    ignore(row.pop())
+  let prices = if rhs.is_empty() {
+    rows.map(row => Sum::zero().add(row.pop().unwrap()))
+  } else {
+    rhs
   }
-  let scale = solver_scale(b, [])
-  solve_basis(rows, b.map(x => lifted(x, scale)), dual_sign~).map(p => {
-    p.amounts(scale)
+  solve_basis(rows, prices, dual_sign~).map(p => {
+    let amounts = p.amounts(scale)
+    if dual_sign != 0.0 && on_amount_grid(amounts[n - 1]) {
+      // A rounded LP optimum will itself be used as an exact decimal
+      // constraint. Compare against the undivided bound in common ticks.
+      let q = amounts[n - 1]
+      let unit = scale.max(decimal_grid([q]))
+      let gap = Sum::zero()
+        .add_multiple(p.nums[n - 1], unit / scale)
+        .add_multiple(lifted(q, unit), -p.den)
+      if gap.value() * p.den > 0.0 {
+        amounts[n - 1] = next_above(q)
+      }
+    }
+    amounts
   })
 }
 

@@ -30,8 +30,19 @@ pub fn Game::transfer(
     let in_a = (group & a) != 0
     let in_b = (group & b) != 0
     if in_a == in_b {
-      if gaps[group] > 0.0000001 {
-        return None
+      // A fixed violation cannot be repaired by any transfer. Only
+      // tolerate arithmetic noise on the scale of this coalition.
+      if gaps[group] > 0.0 {
+        let mut magnitude = self.values[group].abs()
+        for i, x in allocation {
+          if (group & (1 << i)) != 0 {
+            magnitude = magnitude.max(x.abs())
+          }
+        }
+        if gaps[group] > endpoint_error(magnitude) ||
+          decimal_grid(allocation, extra=[self.values[group]]) > 0.0 {
+          return None
+        }
       }
       continue
     }
@@ -46,7 +57,8 @@ pub fn Game::transfer(
       lower_group = group
     }
   }
-  if high - low <= 1.0e-7 && !self.decimal_overlap(allocation, a, b) {
+  if (self.size > 2 || high - low <= 1.0e-7) &&
+    !self.decimal_overlap(allocation, a, b) {
     return None
   }
   if low > high {
@@ -95,16 +107,27 @@ fn Game::decimal_overlap(
   a : Int32,
   b : Int32,
 ) -> Bool {
-  let scale = solver_scale(allocation, self.values)
+  let (scale, complete) = amount_scale(allocation, self.values)
+  // An unrelated large price may put the common tick count outside
+  // the integer range. Lift each independently resolvable constraint
+  // instead, keeping its low ticks through the bound comparison.
+  fn amount(x : Double) -> Sum? {
+    if complete {
+      Some(lifted(x, scale, complete=true))
+    } else if decimal_grid([x]) > 0.0 {
+      Some(contract_term(x, scale))
+    } else {
+      None
+    }
+  }
   let sums : Array[Sum?] = [Some(Sum::zero())]
   for x in allocation {
     let width = sums.length()
-    let valid = on_amount_grid(x)
-    let part = lifted(x, scale)
+    let term = amount(x)
     for i in 0..<width {
       sums.push(
-        if valid {
-          sums[i].map(s => s.add(part.hi).add(part.lo))
+        if term is Some(part) {
+          sums[i].map(s => s.merge(part))
         } else {
           None
         },
@@ -115,15 +138,15 @@ fn Game::decimal_overlap(
   let mut high : Sum? = None
   for group in 1..<self.grand {
     let donor = (group & a) != 0
-    if donor == ((group & b) != 0) {
-      continue
-    }
     guard sums[group] is Some(sum) else { continue }
-    let quote = self.values[group]
-    if !on_amount_grid(quote) {
+    guard amount(self.values[group]) is Some(quote) else { continue }
+    let gap = sum.add_multiple(quote, -1.0)
+    if donor == ((group & b) != 0) {
+      if -self.direction() * gap.value() > 0.0 {
+        return false
+      }
       continue
     }
-    let gap = sum.add_multiple(lifted(quote, scale), -1.0)
     let limit = if donor { gap } else { Sum::zero().add(-gap.hi).add(-gap.lo) }
     if donor == (self.kind == Cost) {
       if low is Some(prev) && limit.add(-prev.hi).add(-prev.lo).value() <= 0.0 {

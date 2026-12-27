@@ -16,7 +16,10 @@ fn main {
   println(
     "first=\{first.minimum}..\{first.maximum} bill=\{bill.units[0]},\{bill.units[1]},\{bill.units[2]} stable=\{bill.status.stable}",
   )
-  if !bill.status.stable {
+  if !bill.status.stable ||
+    first.minimum != 0.0 ||
+    first.maximum != 8.0 ||
+    bill.units != [4, 5, 5] {
     abort("rounding")
   }
 }

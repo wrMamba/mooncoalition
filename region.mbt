@@ -18,6 +18,32 @@ pub struct Region {
 }
 
 ///|
+/// Do not replace a short decimal with another fraction simply because
+/// both round to a large coordinate. Their small differences need not
+/// round to the same payment. Use common fractional ticks only if they
+/// preserve every known decimal exactly.
+fn coordinate_grid(xs : Array[Double]) -> Double {
+  if xs.all(on_amount_grid) {
+    return decimal_grid(xs)
+  }
+  let d = rational_grid(xs)
+  if d == 0.0 {
+    return 0.0
+  }
+  for x in xs {
+    let grid = decimal_grid([x], limit=DECIMAL_LIMIT)
+    if grid > 0.0 &&
+      wide_product(ticks(x, grid), d)
+      .add_multiple(wide_product(ticks(x, d), grid), -1.0)
+      .value() !=
+      0.0 {
+      return 0.0
+    }
+  }
+  d
+}
+
+///|
 /// Arithmetic mean of distinct vertices, not a volume centroid.
 pub fn Game::region(
   self : Game,
@@ -32,7 +58,10 @@ pub fn Game::region(
   for i in 0..<self.size {
     let mut low = 0
     let mut high = 0
-    let mut average = 0.0
+    let coordinates = vertices.map(x => x[i])
+    let grid = coordinate_grid(coordinates)
+    let scale = if grid > 0.0 { grid } else { solver_scale(coordinates, []) }
+    let mut sum = Sum::zero()
     for j, x in vertices {
       if x[i] < vertices[low][i] {
         low = j
@@ -40,9 +69,14 @@ pub fn Game::region(
       if x[i] > vertices[high][i] {
         high = j
       }
-      average += (x[i] - average) / (j + 1).to_double()
+      // Delay division until all vertices have the same weight.
+      sum = if grid > 0.0 {
+        sum.add(ticks(x[i], grid))
+      } else {
+        sum.add_multiple(lifted(x[i], scale), 1.0)
+      }
     }
-    mean.push(average)
+    mean.push(sum.quotient(vertices.length().to_double() * scale))
     ranges.push({
       minimum: vertices[low][i],
       maximum: vertices[high][i],
@@ -128,9 +162,51 @@ pub fn Game::with_share(
     }
     return Some(point)
   }
-  let t = (amount - range.minimum) / (range.maximum - range.minimum)
+  // Form the barycentric numerator before dividing. Rounding the
+  // fraction first can move an exact payable amount into the next bin.
+  let values = range.at_min + range.at_max + [amount]
+  // Preserve exact endpoint budget identities. A large vertex can
+  // round-trip as decimal coordinates yet lose that identity when lifted.
+  let binary = binary_allocation(values) &&
+    [range.at_min, range.at_max].all(v => {
+      v.fold(init=Sum::zero(), (s, x) => s.add(x)).add(-self.total()).value() ==
+      0.0
+    })
+  let grid = if binary { 0.0 } else { coordinate_grid(values) }
+  let scale = if grid > 0.0 { grid } else { solver_scale(values, []) }
+  let separate = grid == 0.0 && !binary && values.all(separate_grid)
+  let lift = fn(x : Double) {
+    if grid > 0.0 {
+      Sum::zero().add(ticks(x, grid))
+    } else if separate {
+      contract_term(x, scale)
+    } else {
+      wide_product(x, scale)
+    }
+  }
+  // Compute the interpolation in a single system of units.
+  let low = lift(range.minimum)
+  let high = lift(range.maximum)
+  let fixed = lift(amount)
+  let a = high.add_multiple(fixed, -1.0)
+  let b = fixed.add_multiple(low, -1.0)
+  let width = high.add_multiple(low, -1.0)
+  let den = Sum::zero().add_multiple(width, scale)
   let split = Array::makei(self.size, i => {
-    range.at_min[i] + t * (range.at_max[i] - range.at_min[i])
+    let left = lift(range.at_min[i])
+    let right = lift(range.at_max[i])
+    if width.value().abs() < 1.0e-140 {
+      let t = (amount - range.minimum) / (range.maximum - range.minimum)
+      range.at_min[i] * (1.0 - t) + range.at_max[i] * t
+    } else {
+      let num = Sum::zero()
+        .add_multiple(left, a.hi)
+        .add_multiple(left, a.lo)
+        .add_multiple(right, b.hi)
+        .add_multiple(right, b.lo)
+      let q = num.value() / den.value()
+      q + num.add_multiple(den, -q).value() / den.value()
+    }
   })
   split[player] = amount
   Some(split)

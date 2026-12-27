@@ -9,7 +9,7 @@ fn main {
   println(
     "epsilon=\{l.epsilon} binding_count=\{l.binding.length()} verified=\{valid}",
   )
-  if !valid || l.epsilon != 1.0 {
+  if !valid || l.epsilon != 1.0 || l.binding != [3, 5, 6] {
     abort("unexpected optimum")
   }
 }

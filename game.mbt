@@ -31,6 +31,16 @@ pub struct Game {
   size : Int32
   grand : Int32
   priv values : Array[Double]
+  // Preserve resource membership until the final teams are known.
+  priv pooled : Pool?
+  // Keep signed quote subtotals separate from original purchase invoices.
+  priv credits : Array[Fees]
+  // Subset sums proven to fit one lattice, before independent line lifting.
+  priv component_grid : Double
+  // Net changes when a tender selects rows, not whole invoices.
+  priv credit_net : Array[Fees]
+  // Flat, unmatched invoices only; repeated operands share one entry.
+  priv bills : Array[(Game, Int32)]
 }
 
 ///|
@@ -77,7 +87,34 @@ pub fn game(
   for i, x in values {
     check_amount(x, i)
   }
-  { kind, size, grand: count - 1, values: values.copy(), }
+  {
+    kind,
+    size,
+    grand: count - 1,
+    values: values.copy(),
+    pooled: None,
+    credits: [],
+    component_grid: 0.0,
+    credit_net: [],
+    bills: [],
+  }
+}
+
+///|
+/// Offsetting rebates can leave a much larger internal subtotal than
+/// the actual invoice. A fully cancelled table is exactly zero, and
+/// unbounded auxiliary prices must not survive repeated combinations.
+fn Game::with_pool(self : Game, pooled : Pool?) -> Game {
+  guard pooled is Some(xs) else { return self }
+  // An adjustment is a difference from up to size standalone bills,
+  // not itself a publicly quoted price. A cheap hub can legitimately
+  // replace several near-limit direct connections.
+  let bound = (self.size + 1).to_double() * 1000000.0
+  if self.values.all(x => x == 0.0) ||
+    !xs.base.all(x => x.amount().abs() <= bound) {
+    return self
+  }
+  { ..self, pooled, }
 }
 
 ///|

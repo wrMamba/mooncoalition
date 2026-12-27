@@ -18,8 +18,7 @@ pub fn Game::verify(
 ) -> Bool {
   if candidate.length() != self.size ||
     proof.groups.length() != proof.weights.length() ||
-    proof.groups.is_empty() ||
-    proof.groups.length() > self.size {
+    proof.groups.is_empty() {
     return false
   }
   if !(epsilon >= -100000000.0 && epsilon <= 100000000.0) {
@@ -33,58 +32,90 @@ pub fn Game::verify(
   if !self.feasible(candidate, epsilon) {
     return false
   }
-  let exposure = Array::make(self.size, 0.0)
-  let mut sum = 0.0
+  // Compare incidence in common integer masses whenever possible. A
+  // small imbalance in normalized weights can be worth many monetary
+  // ulps when the budget is large; it is not a valid dual certificate.
+  if !proof.weights.all(w => w >= 0.0 && w <= 1.0) {
+    return false
+  }
+  let den = rational_grid(proof.weights)
+  let exposure = Array::make(self.size, Sum::zero())
+  let mut sum = Sum::zero()
   let quotes = []
   for k, group in proof.groups {
-    let w = proof.weights[k]
-    if group <= 0 || group >= self.grand || !(w >= 0.0 && w <= 1.0) {
+    let w = ticks(proof.weights[k], den)
+    if group <= 0 || group >= self.grand {
       return false
     }
-    sum += w
-    quotes.push(self.values[group])
+    sum = sum.add(w)
+    // A zero-mass row still needs a valid index but contributes no price.
+    quotes.push(if w == 0.0 { 0.0 } else { self.values[group] })
     for i in 0..<self.size {
       if (group & (1 << i)) != 0 {
-        exposure[i] += w
+        exposure[i] = exposure[i].add(w)
       }
     }
   }
-  if (sum - 1.0).abs() > 1.0e-14 {
+  if sum.add(-den.max(1.0)).value() != 0.0 {
     return false
   }
   for x in exposure {
-    if (x - exposure[0]).abs() > 1.0e-14 {
+    if x.add(-exposure[0].hi).add(-exposure[0].lo).value() != 0.0 {
       return false
     }
   }
   // Use common integer masses for exactly round-tripping fractions. In
   // particular, do not round each third before subtracting the budget.
-  let den = mass_scale(proof.weights)
-  let scale = decimal_grid(quotes, extra=[self.total()])
-  let total = ticks(self.total(), scale)
+  let grid = decimal_grid(quotes, extra=[self.total(), epsilon])
+  let complete = grid > 0.0
+  let scale = if complete {
+    grid
+  } else {
+    solver_scale(quotes, [self.total(), epsilon])
+  }
+  let decimal = complete ||
+    (
+      quotes.all(separate_grid) &&
+      separate_grid(self.total()) &&
+      separate_grid(epsilon)
+    )
+  fn term(x : Double) -> Sum {
+    if decimal {
+      contract_term(x, scale)
+    } else {
+      wide_product(x, scale)
+    }
+  }
+  let total = term(self.total())
   let mut net = Sum::zero()
   for k, quote in quotes {
-    let mut gap = Sum::zero().add(ticks(quote, scale))
+    let mut gap = term(quote)
     if (proof.groups[k] & 1) != 0 {
-      gap = gap.add(-total)
+      gap = gap.add(-total.hi).add(-total.lo)
     }
     net = net.add_multiple(gap, ticks(proof.weights[k], den))
   }
-  let bound = self.direction() * net.value() / (scale.max(1.0) * den.max(1.0))
-  amount_add(bound, -epsilon).abs() <= 0.0000001
-}
-
-///|
-/// A basic balance matrix of size <= 5 has |det| <= 5^(5/2) < 56.
-/// Never snap a caller's nearby but different weight onto a fraction.
-fn mass_scale(weights : Array[Double]) -> Double {
-  for d in 1..<=56 {
-    let den = d.to_double()
-    if weights.all(w => ticks(w, den) / den == w) {
-      return den
+  // Subtract the claimed optimum before reducing the common unit. Both
+  // sides of the tolerance boundary can be lost in a rounded large bound.
+  let mass = den.max(1.0)
+  let error = net.add_multiple(term(epsilon), -self.direction() * mass)
+  let gap = error.quotient(scale * mass)
+  if decimal || den == 0.0 {
+    return gap.abs() <= 0.0000001
+  }
+  let mut offset = OffsetSum::zero().charge(
+    epsilon,
+    scale,
+    factor=-self.direction() * mass,
+  )
+  for k, quote in quotes {
+    let w = ticks(proof.weights[k], den)
+    offset = offset.charge(quote, scale, factor=w)
+    if (proof.groups[k] & 1) != 0 {
+      offset = offset.charge(-self.total(), scale, factor=w)
     }
   }
-  decimal_grid(weights)
+  offset.resolve(scale, gap, divisor=mass).abs() <= 0.0000001
 }
 
 ///|
@@ -97,10 +128,10 @@ pub fn Game::certificate(
   if self.size > 5 {
     raise InvalidSize(self.size)
   }
-  let gaps = self.excesses(result.allocation)
+  let gaps = self.relaxed_gaps(result.allocation, result.epsilon)
   let active = []
   for mask in 1..<self.grand {
-    if amount_add(gaps[mask], -result.epsilon).abs() <= 0.0000001 {
+    if gaps[mask].abs() <= 0.0000001 {
       active.push(mask)
     }
   }

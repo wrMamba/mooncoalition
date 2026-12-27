@@ -11,7 +11,10 @@ fn main {
   }
   let repaired = g.audit(p.allocation) catch { _ => abort("repair") }
   println("stable=\{repaired.stable}")
-  if !repaired.stable || a.worst != 3 {
+  if !repaired.stable ||
+    a.worst != 3 ||
+    a.maximum != 3.0 ||
+    p.allocation != [3.5, 3.5, 8.0] {
     abort("unexpected result")
   }
 }

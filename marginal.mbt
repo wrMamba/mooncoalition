@@ -17,6 +17,8 @@ pub fn Game::marginal_range(
     raise InvalidMember(player)
   }
   let bit = 1 << player
+  let grid = posted_grid(self.values, [])
+  let shared = self.shared_with(bit)
   let mut smallest_at = 0
   let mut largest_at = 0
   let mut minimum = self.values[bit]
@@ -25,7 +27,7 @@ pub fn Game::marginal_range(
     if (mask & bit) != 0 {
       continue
     }
-    let delta = amount_add(self.values[mask | bit], -self.values[mask])
+    let delta = self.increment(mask, bit, shared & mask, grid)
     if delta < minimum {
       minimum = delta
       smallest_at = mask
@@ -52,7 +54,7 @@ pub struct Square {
 /// Returns None for supermodular benefits or submodular costs within tolerance.
 pub fn Game::convexity_witness(self : Game) -> Square? {
   let sign = self.direction()
-  let grid = decimal_grid(self.values, limit=TICK_LIMIT / 4.0)
+  let grid = decimal_grid(self.values)
   for i in 0..<self.size {
     let a = 1 << i
     for j in (i + 1)..<self.size {
@@ -64,22 +66,40 @@ pub fn Game::convexity_witness(self : Game) -> Square? {
         let y = self.values[base | b]
         let z = self.values[base]
         let w = self.values[base | a | b]
-        // Other coalitions may have been computed at a different precision.
-        let scale = if grid == 0.0 {
-          decimal_grid([x, y, z, w], limit=TICK_LIMIT / 4.0)
+        // Each tick count can use the full grid: carry the low bits if
+        // the four-term intermediate sum needs more than 53 bits.
+        let difference = if grid > 0.0 {
+          Sum::zero()
+          .add(ticks(x, grid))
+          .add(ticks(y, grid))
+          .add(-ticks(z, grid))
+          .add(-ticks(w, grid))
+          .quotient(grid)
         } else {
-          grid
-        }
-        let difference = if scale == 0.0 {
-          Sum::zero().add(x).add(y).add(-z).add(-w).value()
-        } else {
-          (
-            ticks(x, scale) +
-            ticks(y, scale) -
-            ticks(z, scale) -
-            ticks(w, scale)
-          ) /
-          scale
+          // Irrelevant prices must not change the grid of a square.
+          let (scale, complete) = amount_scale([x, y, z, w], [])
+          if !complete && [x, y, z, w].all(separate_grid) {
+            contract_term(x, scale)
+            .add_multiple(contract_term(y, scale), 1.0)
+            .add_multiple(contract_term(z, scale), -1.0)
+            .add_multiple(contract_term(w, scale), -1.0)
+            .quotient(scale)
+          } else if complete {
+            Sum::zero()
+            .add(ticks(x, scale))
+            .add(ticks(y, scale))
+            .add(-ticks(z, scale))
+            .add(-ticks(w, scale))
+            .quotient(scale)
+          } else {
+            let raw = Sum::zero().add(x).add(y).add(-z).add(-w).value()
+            OffsetSum::zero()
+            .charge(x, scale)
+            .charge(y, scale)
+            .charge(-z, scale)
+            .charge(-w, scale)
+            .resolve(scale, raw)
+          }
         }
         let gap = sign * difference
         if gap > 0.0000001 {
@@ -104,11 +124,22 @@ pub fn Game::serial(
   check_length(order.length(), self.size)
   ignore(self.mask(order))
   let result = Array::make(self.size, 0.0)
-  let mut current = 0
+  let mut mask = 0
+  let path = order.map(player => {
+    mask = mask | (1 << player)
+    self.values[mask]
+  })
+  let grid = posted_grid(path, [])
+  mask = 0
   for player in order {
-    let next = current | (1 << player)
-    result[player] = amount_add(self.values[next], -self.values[current])
-    current = next
+    let bit = 1 << player
+    result[player] = self.increment(
+      mask,
+      bit,
+      self.shared_with(bit) & mask,
+      grid,
+    )
+    mask = mask | bit
   }
   result
 }
